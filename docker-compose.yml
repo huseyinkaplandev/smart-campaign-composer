@@ -1,0 +1,89 @@
+x-postgres-env: &postgres-env
+  POSTGRES_USER: ${POSTGRES_USER:-campaign}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-campaign}
+  POSTGRES_DB: ${POSTGRES_DB:-campaign}
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgres://${POSTGRES_USER:-campaign}:${POSTGRES_PASSWORD:-campaign}@postgres:5432/${POSTGRES_DB:-campaign}?sslmode=disable
+
+x-postgres-healthcheck: &postgres-healthcheck
+  test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+  interval: 2s
+  timeout: 3s
+  retries: 30
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment: *postgres-env
+    # Postgres 18 images keep PGDATA under /var/lib/postgresql/18/docker and
+    # declare VOLUME /var/lib/postgresql; mount there, not at .../data.
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck: *postgres-healthcheck
+
+  migrate:
+    build:
+      context: ./backend
+      target: runtime
+    image: smart-campaign-composer/server
+    command: ["migrate", "-seed"]
+    environment: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ./backend
+      target: runtime
+    image: smart-campaign-composer/server
+    command: ["api"]
+    environment: *backend-env
+    ports:
+      - "${API_PORT:-8080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: ./frontend
+      target: runtime
+    ports:
+      - "${WEB_PORT:-8081}:80"
+    depends_on:
+      - api
+
+  postgres-test:
+    profiles: ["test"]
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: test
+    tmpfs:
+      - /var/lib/postgresql
+    ports:
+      - "${TEST_DB_PORT:-5433}:5432"
+    healthcheck: *postgres-healthcheck
+
+  backend-test:
+    profiles: ["test"]
+    build:
+      context: ./backend
+      target: test
+    environment:
+      TEST_DATABASE_URL: postgres://test:test@postgres-test:5432/test?sslmode=disable
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+
+  frontend-test:
+    profiles: ["test"]
+    build:
+      context: ./frontend
+      target: test
+
+volumes:
+  postgres-data:

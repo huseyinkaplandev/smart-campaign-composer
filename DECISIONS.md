@@ -221,3 +221,28 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Karar:** `.claude/settings.json` deny listesi güvenlik sınırı değil, kaza önleyicidir. Commit sonrası yapılan security review iki açık buldu: `docker compose config` ve `docker compose exec` `.env`'deki key'i gösterebiliyordu; deny kalıpları da başka yazımlarla (`git -C . push`, `rm -fr`) atlatılabiliyordu. Bu iki komut daraltıldı ve bilinen yazımlar deny'a eklendi. Gerçek önlem şu: geliştirme mock LLM ile yapılır, gerçek API key `.env`'e yalnız `make eval` için girer. Sandbox açılmaz.
 - **Alternatif:** Claude Code sandbox'ını açmak; deny listesini güvenlik sınırı saymak.
 - **Neden:** `make`, `npm run` ve `go test` agent'ın yazdığı kodu çalıştırır, bu yüzden hiçbir kalıp listesi tam koruma sağlamaz. Key ortamda yoksa sızamaz; bu yaklaşım sandbox'ın getireceği kurulum yükü olmadan asıl riski kapatır.
+
+### 37. Go kütüphaneleri
+- **Karar:** DB erişimi `pgx/v5` (`pgxpool`), HTTP router standart kütüphanenin `net/http` ServeMux'u, log `log/slog`.
+- **Alternatif:** `database/sql` + `lib/pq`; chi ya da gin.
+- **Neden:** pgx `COPY`, Postgres tipleri ve pool'u doğrudan verir. Go'nun ServeMux'u method ve path parametrelerini destekliyor; ek router bağımlılığına gerek yok.
+
+### 38. Migration: goose v3, binary'ye gömülü
+- **Karar:** Migration'lar `pressly/goose/v3` ile, SQL dosyaları `embed.FS` ile binary'ye gömülü uygulanır. `server migrate` ve testlerin veritabanı kurulumu aynı fonksiyonu çağırır; eşzamanlı çalıştırma Postgres advisory lock ile sıraya girer.
+- **Alternatif:** golang-migrate; kendi küçük migration runner'ımız.
+- **Neden:** Tek ek bağımlılık, Go API'si ve embed desteği var. Test ve üretim aynı migration yolundan geçer.
+
+### 39. Seed zamanı seed anına göreli
+- **Karar:** Seed sabit bir random seed ile çalışır; event zamanları seed anından geriye offset'tir. Hiçbir event 7/14/30/60/90 gün sınırlarına bir günden yakın düşmez. Test ve eval her seferinde taze veritabanına seed eder.
+- **Alternatif:** Sabit bir tarihe göre üretip uygulamada ayarlanabilir bir referans saat kullanmak.
+- **Neden:** "Son 30 gün" kuralı `now()` ile çalışabilir, saat parametresi tüm akışa taşınmaz. Sınır boşlukları sayesinde kitle kümeleri seed'den sonra en az bir gün değişmez.
+
+### 40. Şema dilim başına migration ile gelir
+- **Karar:** Her dilim kullandığı tabloları kendi migration'ıyla ekler; D1 yalnız `users` ve `user_events` kurar.
+- **Alternatif:** `docs/architecture.md`'deki tüm şemayı tek migration'la baştan kurmak.
+- **Neden:** Henüz kullanılmayan tablo ve constraint'ler testsiz girmez; her constraint onu test eden dilimle gelir.
+
+### 41. `make test` yalnız Docker ister, `make verify` yerel toolchain kullanır
+- **Karar:** `make test` Go ve Node testlerini compose'taki test image'larında çalıştırır; değerlendiricinin makinesinde Docker ve make yeterlidir. `make verify` (yerel geliştirme ve CI) yerel Go ve Node ile çalışır ve `-race` içerir.
+- **Alternatif:** İkisini de yerel toolchain ile; ikisini de Docker içinde çalıştırmak.
+- **Neden:** Kurulum gereksinimi brief'te yalnız `docker compose up` ve `make test`. Geliştirme döngüsünde ise yerel toolchain daha hızlı ve cache'i doğal.
