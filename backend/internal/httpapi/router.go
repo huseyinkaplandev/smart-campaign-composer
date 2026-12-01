@@ -16,8 +16,12 @@ type Dependencies struct {
 	Logger          *slog.Logger
 }
 
-// NewRouter returns the api handler.
+// NewRouter returns the api handler. It panics without a Pool, because the
+// segment routes would otherwise fail only on the first request.
 func NewRouter(dependencies Dependencies) http.Handler {
+	if dependencies.Pool == nil {
+		panic("httpapi: Dependencies.Pool is nil")
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealth)
 	mux.Handle("GET /readyz", newReadinessHandler(dependencies.ReadinessChecks, readinessTimeout, dependencies.Logger))

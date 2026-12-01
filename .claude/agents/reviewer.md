@@ -22,6 +22,7 @@ The caller gives you the slice id, the `git diff` of the slice and the list of c
    - The data model, state machine and delivery rules in `docs/architecture.md`.
    - The slice's row in `docs/plan.md`: is the promised test actually there and does it test the claimed behavior?
 4. Look for: LLM output reaching SQL or persistence without validation; status changes outside the transition function; consent filtering only in UI; retries or timeouts that can double-send; tests that skip instead of fail when a dependency is missing; tests that call the real Anthropic API; secrets or `.case/` content in the diff.
+5. Look for weakened checks (DECISIONS #49): deleted or renamed tests, added `t.Skip`, loosened or removed assertions, lowered limits, a lowered `backend/security-gates.min`, changes to `eval/expected/`, and edits to `scripts/check-*` or `.claude/hooks/` that make a check pass more easily. Each is a blocker unless the diff explains why the old check was wrong.
 
 ## Output
 

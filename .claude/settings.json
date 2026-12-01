@@ -23,6 +23,10 @@
       "Bash(go get *)",
       "Bash(npm install *)",
       "Edit(./DECISIONS.md)",
+      "Edit(/backend/**/security*_test.go)",
+      "Edit(/backend/internal/segment/fuzz_test.go)",
+      "Edit(/backend/security-gates.min)",
+      "Edit(/eval/expected/**)",
       "Bash(docker compose exec *)"
     ],
     "deny": [
@@ -41,7 +45,20 @@
       "Bash(rm -fr *)"
     ]
   },
+  "autoCompactWindow": 250000,
   "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format-on-edit.sh",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

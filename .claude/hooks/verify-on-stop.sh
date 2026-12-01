@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Stop hook: runs `make verify` when backend/ or frontend/ changed since the last green run.
+# Stop hook: runs `make verify` when backend/, frontend/, scripts/, .claude/ or
+# the Makefile changed since the last green run.
 # Exit 2 blocks the stop and feeds stderr back to Claude.
 set -uo pipefail
 
@@ -11,10 +12,11 @@ stamp_ok="$git_dir/claude-verify-ok"
 stamp_failed="$git_dir/claude-verify-failed"
 log="$git_dir/claude-verify.log"
 
+paths="backend frontend scripts .claude Makefile"
 state="$(
   {
-    git diff HEAD -- backend frontend
-    git ls-files --others --exclude-standard -z -- backend frontend | xargs -0 shasum 2>/dev/null
+    git diff HEAD -- $paths
+    git ls-files --others --exclude-standard -z -- $paths | xargs -0 shasum 2>/dev/null
   } | shasum | cut -d' ' -f1
 )"
 empty="$(printf '' | shasum | cut -d' ' -f1)"

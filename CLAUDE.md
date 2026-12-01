@@ -18,7 +18,7 @@ Core principle: **the LLM proposes, the backend enforces the rules, the human ap
 
 - `make up` — `docker compose up` with seed and mock provider.
 - `make test` — backend and frontend tests, mock LLM only.
-- `make verify` — gofmt check, go vet, `go test -race` against `postgres-test`, frontend typecheck and tests, `docker compose config`. The Stop hook runs it at the end of every task that changed code.
+- `make verify` — invisible-character, repo guard and security-gate count checks (`scripts/`), gofmt check, go vet, `go test -race` against `postgres-test`, frontend typecheck and tests, `docker compose config`. The Stop hook runs it at the end of every task that changed code.
 - `make eval` — segment eval against the real Claude API. Needs `ANTHROPIC_API_KEY`. Not part of `make test`.
 - `make e2e` — full compose flow from brief to completed campaign.
 
@@ -39,10 +39,11 @@ Core principle: **the LLM proposes, the backend enforces the rules, the human ap
 
 - One slice per session. Read the slice's row in `docs/plan.md` first.
 - A new architectural choice is proposed to the user first; then it gets a `DECISIONS.md` entry in the same three-line format.
-- `make verify` runs automatically: the Stop hook (`.claude/hooks/verify-on-stop.sh`) runs it when `backend/` or `frontend/` differs from `HEAD` and from the last green run. A red run blocks the stop and returns the failing lines; fix them, do not work around the hook. Full log: `.git/claude-verify.log`.
-- To run checks mid-task, use the `verifier` agent (`make verify` or `make test`), not Bash, so test output stays out of the main context.
+- `make verify` runs automatically: the Stop hook (`.claude/hooks/verify-on-stop.sh`) runs it when `backend/`, `frontend/`, `scripts/`, `.claude/` or `Makefile` differs from `HEAD` and from the last green run. A red run blocks the stop and returns the failing lines; fix them, do not work around the hook. Full log: `.git/claude-verify.log`. A PostToolUse hook runs gofmt and the invisible-character check after every edit.
+- Mid-task, run only the targeted `go test` package; full `make verify` is the Stop hook's job. Never build invisible or escaped test input as escape text in source (DECISIONS #48).
+- Files under a settings `ask` rule (`DECISIONS.md`, security and fuzz tests, `backend/security-gates.min`, `eval/expected/`) change only through Edit or Write, never through Bash (`sed`, `perl`, `cat >>`, heredoc); Bash skips the `ask` prompt (DECISIONS #49).
 - Before using an external API, SDK or tool shape, ask the `docs-researcher` agent (invariant 9).
-- End of slice: Stop hook green, then run the `reviewer` agent with the slice id, `git diff` output and changed file list in the prompt. Report its findings; fix only what the user accepts. Update the slice's status in `docs/plan.md`.
+- End of slice: Stop hook green, then run the `reviewer` agent with the slice id, `git diff` output and changed file list in the prompt. Report its findings; fix only what the user accepts. Update the slice's status in `docs/plan.md`. The slice is not done until every new `docs/lessons.md` line has an `Önlem:` (test > `make verify` check > hook > CLAUDE.md rule).
 - Agent models and effort levels: DECISIONS #42.
 - Never commit unless asked. Never push.
 

@@ -25,8 +25,8 @@ var injectionPayloads = []string{
 	"CITY",
 	"city ",
 	" city",
-	"city\x00",
-	"city\u200b",
+	"city" + nulCharacter,
+	"city" + zeroWidthSpace,
 	"cıty",
 	"PURCHASE",
 	"purchase\n",
@@ -92,7 +92,7 @@ func TestSecurityGateIdentifierInjectionIsRejected(t *testing.T) {
 // string, so it is accepted and still maps to the constant column. Escapes
 // that decode to anything else are rejected above.
 func TestSecurityGateEscapedWhitelistNameMapsToConstant(t *testing.T) {
-	predicate := mustCompile(t, `{"all": [{"attr\u0069bute": "ci\u0074y", "op": "\u0065q", "value": "Adana"}]}`)
+	predicate := mustCompile(t, escapedNamesRule)
 	if predicate.SQL != "(u.city = $1)" {
 		t.Fatalf("SQL = %s", predicate.SQL)
 	}
@@ -198,7 +198,7 @@ func TestSecurityGateUnknownOrExtraInputIsRejected(t *testing.T) {
 		{"truncated json", `{"all": [{"attribute": "city"`, CodeInvalidJSON},
 		{"comment in json", `{"all": [/* x */{"attribute": "city", "op": "eq", "value": "Ankara"}]}`, CodeInvalidJSON},
 		{"single quotes", `{'all': []}`, CodeInvalidJSON},
-		{"invalid utf8", "{\"all\": [{\"attribute\": \"city\", \"op\": \"eq\", \"value\": \"\xff\"}]}", CodeInvalidUTF8},
+		{"invalid utf8", `{"all": [{"attribute": "city", "op": "eq", "value": "` + invalidUTF8Byte + `"}]}`, CodeInvalidUTF8},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -254,12 +254,12 @@ func TestSecurityGateLimitsAreEnforced(t *testing.T) {
 		{"empty values", `{"all": [{"attribute": "city", "op": "in", "values": []}]}`, CodeInvalidValue},
 		{"65 rune value", cityValue(strings.Repeat("ş", MaxValueRunes+1)), CodeOutOfRange},
 		{"empty value", cityValue(""), CodeInvalidValue},
-		{"control character", cityValue("Ankara\x01"), CodeInvalidValue},
+		{"control character", cityValue("Ankara" + startOfHeading), CodeInvalidValue},
 		{"newline", cityValue("Ankara\n"), CodeInvalidValue},
-		{"nul", cityValue("Ankara\x00"), CodeInvalidValue},
-		{"zero width space", cityValue("Ank\u200bara"), CodeInvalidValue},
-		{"bidi override", cityValue("Ankara\u202e"), CodeInvalidValue},
-		{"lone surrogate", `{"all": [{"attribute": "city", "op": "eq", "value": "Ankara\ud800"}]}`, CodeInvalidValue},
+		{"nul", cityValue("Ankara" + nulCharacter), CodeInvalidValue},
+		{"zero width space", cityValue("Ank" + zeroWidthSpace + "ara"), CodeInvalidValue},
+		{"bidi override", cityValue("Ankara" + bidiOverride), CodeInvalidValue},
+		{"lone surrogate", loneSurrogateRule, CodeInvalidValue},
 		{"body over 16 KiB", `{"all": [` + cityCondition + `]}` + strings.Repeat(" ", MaxBodyBytes), CodeTooLarge},
 	}
 	for _, test := range tests {

@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"smart-campaign-composer/backend/internal/httpapi"
 	"smart-campaign-composer/backend/internal/seed"
 	"smart-campaign-composer/backend/internal/store"
@@ -101,12 +103,8 @@ func runAPI(ctx context.Context, logger *slog.Logger, databaseURL string) error 
 		address = ":8080"
 	}
 	server := &http.Server{
-		Addr: address,
-		Handler: httpapi.NewRouter(httpapi.Dependencies{
-			ReadinessChecks: []httpapi.Check{{Name: "db", Run: pool.Ping}},
-			Pool:            pool,
-			Logger:          logger,
-		}),
+		Addr:              address,
+		Handler:           newAPIHandler(pool, logger),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -129,4 +127,12 @@ func runAPI(ctx context.Context, logger *slog.Logger, databaseURL string) error 
 	}
 	logger.Info("api stopped")
 	return nil
+}
+
+func newAPIHandler(pool *pgxpool.Pool, logger *slog.Logger) http.Handler {
+	return httpapi.NewRouter(httpapi.Dependencies{
+		ReadinessChecks: []httpapi.Check{{Name: "db", Run: pool.Ping}},
+		Pool:            pool,
+		Logger:          logger,
+	})
 }

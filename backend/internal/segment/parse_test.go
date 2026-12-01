@@ -30,7 +30,7 @@ var validRules = map[string]string{
 	  {"attribute": "city", "op": "neq", "value": "İstanbul"}
 	]}`,
 	"whitespace and key order": "  {\n\"all\" : [ {\"value\":\"Adana\", \"op\":\"eq\", \"attribute\":\"city\"} ] }\n",
-	"escaped whitelist name":   `{"all": [{"attribute": "ci\u0074y", "op": "eq", "value": "Adana"}]}`,
+	"escaped whitelist name":   escapedCityRule,
 	"turkish and spaces":       `{"all": [{"attribute": "city", "op": "eq", "value": "Şanlıurfa Merkez"}]}`,
 }
 

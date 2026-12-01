@@ -15,20 +15,40 @@ test: test-db
 	$(COMPOSE_TEST) run --rm --build frontend-test
 
 # Uses the local Go and Node toolchains. mkdir is atomic, so a second verify
-# waits here instead of sharing node_modules and the test database (DECISIONS #47).
+# waits here instead of sharing node_modules and the test database. The holder
+# writes its PID; a lock whose process is gone, or that has no PID after a
+# minute, is stale and removed (DECISIONS #47).
 verify:
-	@until mkdir $(VERIFY_LOCK) 2>/dev/null; do \
-		echo "waiting for another make verify; remove $(VERIFY_LOCK) if none is running"; sleep 2; \
+	@while ! mkdir $(VERIFY_LOCK) 2>/dev/null; do \
+		holder="$$(cat $(VERIFY_LOCK)/pid 2>/dev/null)"; \
+		if [ -n "$$holder" ] && ! kill -0 "$$holder" 2>/dev/null; then \
+			echo "removing stale $(VERIFY_LOCK) of exited process $$holder"; \
+			rm -f $(VERIFY_LOCK)/pid; rmdir $(VERIFY_LOCK) 2>/dev/null; continue; \
+		fi; \
+		if [ -z "$$holder" ] && [ -n "$$(find $(VERIFY_LOCK) -maxdepth 0 -mmin +1 2>/dev/null)" ]; then \
+			echo "removing stale $(VERIFY_LOCK) without a PID"; \
+			rmdir $(VERIFY_LOCK) 2>/dev/null; continue; \
+		fi; \
+		echo "waiting for make verify (PID $${holder:-unknown})"; sleep 2; \
 	done; \
-	trap 'rmdir $(VERIFY_LOCK)' EXIT; trap 'exit 1' INT TERM; \
+	echo $$$$ >$(VERIFY_LOCK)/pid; \
+	trap 'rm -f $(VERIFY_LOCK)/pid; rmdir $(VERIFY_LOCK)' EXIT; trap 'exit 1' INT TERM; \
 	$(MAKE) --no-print-directory verify-steps
 
+# npm ci runs only when package-lock.json differs from the last install.
 verify-steps: test-db
+	scripts/check-invisible.pl
+	scripts/check-guards.sh
 	@unformatted="$$(gofmt -l backend)"; \
 	if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
 	cd backend && go vet ./...
 	cd backend && TEST_DATABASE_URL='$(TEST_DATABASE_URL)' go test -race -count=1 ./...
-	cd frontend && npm ci --include=dev && npm run typecheck && npm test
+	TEST_DATABASE_URL='$(TEST_DATABASE_URL)' scripts/check-security-gates.sh
+	@cd frontend && hash="$$( (sha256sum package-lock.json 2>/dev/null || shasum -a 256 package-lock.json) | cut -d' ' -f1)"; \
+	if [ "$$(cat node_modules/.package-lock.sha256 2>/dev/null)" != "$$hash" ]; then \
+		echo "npm ci --include=dev"; npm ci --include=dev && echo "$$hash" >node_modules/.package-lock.sha256; \
+	fi
+	cd frontend && npm run typecheck && npm test
 	docker compose config -q
 	$(COMPOSE_TEST) config -q
 
