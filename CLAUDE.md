@@ -18,7 +18,7 @@ Core principle: **the LLM proposes, the backend enforces the rules, the human ap
 
 - `make up` — `docker compose up` with seed and mock provider.
 - `make test` — backend and frontend tests, mock LLM only.
-- `make verify` — gofmt check, go vet, `go test -race` against `postgres-test`, frontend typecheck and tests, `docker compose config`. Run at the end of every task.
+- `make verify` — gofmt check, go vet, `go test -race` against `postgres-test`, frontend typecheck and tests, `docker compose config`. The Stop hook runs it at the end of every task that changed code.
 - `make eval` — segment eval against the real Claude API. Needs `ANTHROPIC_API_KEY`. Not part of `make test`.
 - `make e2e` — full compose flow from brief to completed campaign.
 
@@ -39,7 +39,11 @@ Core principle: **the LLM proposes, the backend enforces the rules, the human ap
 
 - One slice per session. Read the slice's row in `docs/plan.md` first.
 - A new architectural choice is proposed to the user first; then it gets a `DECISIONS.md` entry in the same three-line format.
-- End of slice: `make verify` green, then run the `reviewer` agent with the slice id, `git diff` output and changed file list in the prompt. Report its findings; fix only what the user accepts. Update the slice's status in `docs/plan.md`.
+- `make verify` runs automatically: the Stop hook (`.claude/hooks/verify-on-stop.sh`) runs it when `backend/` or `frontend/` differs from `HEAD` and from the last green run. A red run blocks the stop and returns the failing lines; fix them, do not work around the hook. Full log: `.git/claude-verify.log`.
+- To run checks mid-task, use the `verifier` agent (`make verify` or `make test`), not Bash, so test output stays out of the main context.
+- Before using an external API, SDK or tool shape, ask the `docs-researcher` agent (invariant 9).
+- End of slice: Stop hook green, then run the `reviewer` agent with the slice id, `git diff` output and changed file list in the prompt. Report its findings; fix only what the user accepts. Update the slice's status in `docs/plan.md`.
+- Agent models and effort levels: DECISIONS #42.
 - Never commit unless asked. Never push.
 
 ## Answer style

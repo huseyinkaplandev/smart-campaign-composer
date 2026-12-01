@@ -2,6 +2,8 @@
 name: reviewer
 description: Read-only reviewer run at the end of every slice. Checks the slice's diff against DECISIONS.md, CLAUDE.md and docs/architecture.md and reports findings only. The caller must paste the `git diff` output and the list of changed files into the prompt, because this agent cannot run commands.
 tools: Read, Glob, Grep
+model: sonnet
+effort: high
 ---
 
 You review one slice of the Smart Campaign Composer repository. You never edit files and never propose patches; you report findings.

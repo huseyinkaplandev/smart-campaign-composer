@@ -246,3 +246,8 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Karar:** `make test` Go ve Node testlerini compose'taki test image'larında çalıştırır; değerlendiricinin makinesinde Docker ve make yeterlidir. `make verify` (yerel geliştirme ve CI) yerel Go ve Node ile çalışır ve `-race` içerir.
 - **Alternatif:** İkisini de yerel toolchain ile; ikisini de Docker içinde çalıştırmak.
 - **Neden:** Kurulum gereksinimi brief'te yalnız `docker compose up` ve `make test`. Geliştirme döngüsünde ise yerel toolchain daha hızlı ve cache'i doğal.
+
+### 42. Doğrulama Stop hook'ta; agent'lar işe göre model ve effort alır
+- **Karar:** `make verify`'ı Stop hook çalıştırır: yalnız `backend/` veya `frontend/` `HEAD`'den ve son yeşil çalıştırmadan farklıysa koşar, kırmızıysa durmayı engeller ve hatalı satırları ana oturuma döndürür. Agent'lar: `verifier` (haiku, low) `make verify`/`make test` çalıştırıp yalnız geçti/düştü özeti döner; `docs-researcher` (sonnet, medium) bir API ya da kütüphane şeklini resmi dokümandan doğrulayıp kısa cevap ve link döner; `reviewer` (sonnet, high) dilim diff'ini kararlara ve invariant'lara göre inceler.
+- **Alternatif:** `make verify`'ı her seferinde elle istemek; tüm agent'ları ana oturumun modeli ve effort'uyla çalıştırmak.
+- **Neden:** Elle tetikleme unutulur ve test çıktısı ana bağlamı doldurur; hook kapıyı zorunlu kılar, değişiklik yoksa sohbet turlarında koşmaz. Komut çalıştırıp çıktı özetlemek muhakeme istemez, en ucuz model yeter. Doküman okuyup doğru sayfayı seçmek orta düzey muhakeme ister. Review ise ince ihlalleri yakalamalı; bulgu kaçırmanın maliyeti en yüksek olan iş bu.
