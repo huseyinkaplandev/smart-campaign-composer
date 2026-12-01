@@ -14,8 +14,7 @@
       "Bash(docker compose ps *)",
       "Bash(docker compose logs *)",
       "Bash(docker compose build *)",
-      "Bash(docker compose exec *)",
-      "Bash(docker compose config *)",
+      "Bash(docker compose config -q)",
       "Bash(git status *)",
       "Bash(git diff *)",
       "Bash(git log *)"
@@ -23,19 +22,23 @@
     "ask": [
       "Bash(go get *)",
       "Bash(npm install *)",
-      "Edit(./DECISIONS.md)"
+      "Edit(./DECISIONS.md)",
+      "Bash(docker compose exec *)"
     ],
     "deny": [
       "Read(./.env)",
       "Bash(git push)",
       "Bash(git push *)",
+      "Bash(git -C * push *)",
       "Bash(git add .)",
       "Bash(git add -A)",
       "Bash(git add -A *)",
       "Bash(git add --all *)",
       "Bash(docker compose down -v *)",
+      "Bash(docker compose down --volumes *)",
       "Bash(docker volume rm *)",
-      "Bash(rm -rf *)"
+      "Bash(rm -rf *)",
+      "Bash(rm -fr *)"
     ]
   }
 }

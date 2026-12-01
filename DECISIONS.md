@@ -216,3 +216,8 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Karar:** Her dilim ayrı bir Claude oturumunda yapılır ve `make verify` ile biter. Dilim sonunda salt-okunur `reviewer` agent'ı (yalnız Read, Glob, Grep) diff'i `DECISIONS.md` ve `CLAUDE.md`'ye göre inceler ve yalnız bulgu raporlar. Teslimden önce temiz bir oturumla bağımsız bir review dilimi (D9) yapılır.
 - **Alternatif:** Tek uzun oturum; review'ı yalnız teslimde yapmak.
 - **Neden:** Kısa oturumlar bağlamı dilime odaklı tutar. Yazmayan bir reviewer bulguyu düzeltmeye kalkmaz; karar insanda kalır. Bağımsız review, inşa eden oturumun varsayımlarını taşımaz.
+
+### 36. Agent izinleri kaza önleyicidir, güvenlik sınırı değil
+- **Karar:** `.claude/settings.json` deny listesi güvenlik sınırı değil, kaza önleyicidir. Commit sonrası yapılan security review iki açık buldu: `docker compose config` ve `docker compose exec` `.env`'deki key'i gösterebiliyordu; deny kalıpları da başka yazımlarla (`git -C . push`, `rm -fr`) atlatılabiliyordu. Bu iki komut daraltıldı ve bilinen yazımlar deny'a eklendi. Gerçek önlem şu: geliştirme mock LLM ile yapılır, gerçek API key `.env`'e yalnız `make eval` için girer. Sandbox açılmaz.
+- **Alternatif:** Claude Code sandbox'ını açmak; deny listesini güvenlik sınırı saymak.
+- **Neden:** `make`, `npm run` ve `go test` agent'ın yazdığı kodu çalıştırır, bu yüzden hiçbir kalıp listesi tam koruma sağlamaz. Key ortamda yoksa sızamaz; bu yaklaşım sandbox'ın getireceği kurulum yükü olmadan asıl riski kapatır.
