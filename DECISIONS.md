@@ -1,0 +1,218 @@
+# Kararlar
+
+## Ana ilke
+
+**LLM önerir, backend kuralları uygular, insan onaylar.**
+
+Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. Backend bu öneriyi şemaya, whitelist'lere ve kanal limitlerine göre doğrular; geçmeyen hiçbir şey ilerlemez. Gönderim yalnızca pazarlamacının açık onayından sonra başlar.
+
+---
+
+## Dil ve teknoloji
+
+### 1. Backend dili: Go
+- **Karar:** Backend Go ile yazılır.
+- **Alternatif:** PHP.
+- **Neden:** Worker, rate limit ve eşzamanlılık goroutine/channel ile doğal ifade ediliyor; resmi Anthropic Go SDK'sı var; tek binary olarak container'a girmesi kolay.
+
+### 2. Proje dili
+- **Karar:** Kod, commit mesajları ve CLAUDE.md İngilizce; README, DECISIONS.md ve arayüz Türkçe.
+- **Alternatif:** Her şeyin İngilizce olması.
+- **Neden:** Ekip Türkçe konuşuyor ve kararları kendi dilimde daha net savunurum; kod ve commit'ler ise ekosistem standardına uyar.
+
+### 3. Case dokümanı repoda yok
+- **Karar:** `.case/` klasörü `.gitignore`'da kalır, repoya girmez.
+- **Alternatif:** Brief'i referans olarak repoya eklemek.
+- **Neden:** Case metni Insider One'a ait bir doküman; açık bir repoda paylaşılmamalı.
+
+---
+
+## Kitle
+
+### 4. "Sepete ekleyip alışveriş yapmayan" tanımı
+- **Karar:** Son 30 günde sepete ürün eklemiş ve o eklemeden sonra satın alma yapmamış kullanıcı. Alışveriş geçmişi bir event tablosunda tutulur.
+- **Alternatif:** Son 30 günde sepete ekleyip bu sürede hiç satın almamış kullanıcı; kullanıcı satırında denormalize zaman damgaları.
+- **Neden:** Gerçek "terk edilmiş sepet" anlamı bu. Event tablosu "X'ten sonra Y olmadı" gibi sıralı koşulları ifade edebiliyor, denormalize alanlar ise edemiyor.
+
+### 5. Segment kuralı kapalı bir DSL
+- **Karar:** Claude segmenti JSON formatında, kapalı bir DSL ile tanımlar: alan ve operatör whitelist'i, AND/OR grupları, göreli zaman ("son N gün"). Backend kuralı doğrular ve parametreli sorguya derler. Desteklenmeyen kriterler `unsupported_criteria` olarak döner ve arayüzde gösterilir.
+- **Alternatif:** Claude'un doğrudan SQL ya da WHERE parçası üretmesi; desteklenmeyen kriterde en yakın alanı tahmin etmesi.
+- **Neden:** LLM çıktısı hiçbir zaman SQL olarak çalışmaz, injection yüzeyi kapanır. Olmayan bir alanı uydurmak yerine açıkça "bunu desteklemiyorum" demek halüsinasyonu görünür kılar.
+
+### 6. Segment kuralı düzenleme
+- **Karar:** Manuel kural editörü yok. Kural okunabilir biçimde gösterilir. Değiştirmek için brief düzenlenir ve kural yeniden üretilir.
+- **Alternatif:** Arayüzde alan/operatör seçilebilen bir kural editörü.
+- **Neden:** 7 günlük sürede editör pahalı ve çekirdek akışa değer katmıyor. Düzeltme brief üzerinden yapıldığında da insan kontrolü korunuyor.
+
+### 7. Kitle sayısı gösterimi
+- **Karar:** Üç sayı gösterilir: toplam eşleşen, SMS'e uygun (izinli ve telefonu olan), email'e uygun (izinli ve email'i olan).
+- **Alternatif:** Tek bir toplam eşleşen sayısı.
+- **Neden:** İzni olmayana mesaj gitmeyeceği için tek sayı yanıltıcı olur. Pazarlamacı her kanalda gerçekte kaç kişiye ulaşacağını görür.
+
+### 8. Kitle snapshot'ı onay anında alınır
+- **Karar:** Onay anında alıcı listesi dondurulur ve kaydedilir. Gönderim bu listeden yapılır.
+- **Alternatif:** Gönderim anında segmenti yeniden sorgulamak.
+- **Neden:** Onaylanan sayı gönderilen sayıya eşit olur. Snapshot satırları idempotency için doğal bir anahtar sağlar.
+
+---
+
+## İçerik
+
+### 9. İki ayrı Claude çağrısı ve structured output
+- **Karar:** Segment kuralı stream'siz tek bir çağrıyla, içerik ayrı bir stream'li çağrıyla üretilir. JSON şekli tool use'a değil, structured output'a dayanır. API'nin tam şekli o dilime gelince resmi dokümandan doğrulanacak. Stream bittiğinde tam çıktı backend'de şemaya ve limitlere göre doğrulanır.
+- **Alternatif:** Segment ve içeriği tek çağrıda üretmek; JSON'u tool use ile zorlamak.
+- **Neden:** Segment kuralının stream edilmesine gerek yok, ilk önce tamamı doğrulanmalı. İçerikte ise stream kullanıcı deneyimi için gerekli. Ayrı çağrılar her birinin şemasını ve hata yolunu bağımsız tutar.
+
+### 10. SMS karakter sayımı ve encoding
+- **Karar:** Kesin kural, render edilmiş SMS'in en fazla 160 karakter (Unicode rune) olmasıdır. GSM-7/UCS-2 encoding'i ve segment sayısı arayüzde yalnızca bilgi olarak gösterilir.
+- **Alternatif:** Türkçe karakterleri hesaba katıp encoding'e göre limiti 70'e düşürmek; byte sayısı kullanmak.
+- **Neden:** Brief'teki gereksinim 160 karakter. Türkçe karakterlerin UCS-2'ye düşürüp segment sayısını artırdığını göstermek pazarlamacıya maliyet bilgisi verir, kuralı değiştirmez.
+
+### 11. Limit kontrolü alıcı bazında render ile
+- **Karar:** Onay anında snapshot'taki her alıcı için mesaj render edilir ve kanal limitlerine (SMS 160, email konusu 80) göre kontrol edilir. Limiti aşan alıcı varsa onay reddedilir ve kaç kişi olduğu gösterilir.
+- **Alternatif:** Değişkenleri en uzun olası değerle render edip tahmin yürütmek; gönderim anında limiti aşan mesajı kırpmak.
+- **Neden:** Tahmin değil, kesin sonuç. Onaydan geçen kampanyada gönderim sırasında limit aşımı olamaz. Kırpma ise mesajın anlamını bozabilir ve insan bunu görmeden gönderilir.
+
+### 12. Kişiselleştirme değişkenleri
+- **Karar:** Değişkenler whitelist'te: `first_name`, `last_name`, `city`. Bilinmeyen değişken validation hatası verir. Değeri boş olan alanda sabit bir fallback metin kullanılır.
+- **Alternatif:** Kullanıcı tablosundaki herhangi bir alanın değişken olabilmesi; boş değerde değişkeni silmek.
+- **Neden:** Claude'un uydurduğu bir değişken onaydan önce yakalanır. Boş değerde sabit fallback "Merhaba ," gibi bozuk metinleri önler.
+
+### 13. Email formatı
+- **Karar:** Email konu, preheader ve düz metin gövdeden oluşur, minimal bir HTML template ile render edilir.
+- **Alternatif:** Claude'un zengin HTML üretmesi; görsel bir email editörü.
+- **Neden:** Zengin HTML hem doğrulamayı hem önizlemeyi zorlaştırır. Puanı limitler ve doğrulama getiriyor, görsel tasarım değil.
+
+---
+
+## Gönderim
+
+### 14. Idempotency anahtarı
+- **Karar:** Idempotency anahtarı `campaign_id + channel + user_id`. Bu anahtar DB'de unique constraint ile korunur ve mock provider'a idempotency key header olarak da gönderilir.
+- **Alternatif:** Mesaj içeriğinin hash'ini anahtar olarak kullanmak.
+- **Neden:** Asıl çift gönderim riski retry ve timeout'tan gelir (provider mesajı aldı mı bilinmez). İçerik hash'i, farklı kampanyalarda aynı metnin meşru tekrarını yanlışlıkla engellerdi.
+
+### 15. Rate limit
+- **Karar:** Kanal başına saniyede en fazla 100 mesaj, tüm kampanyalar için ortak. Retry'lar da bu limite dahil. Limiter süreç içinde çalışır ve tek bir worker süreci vardır. **Sınır:** Birden fazla worker süreci çalıştırılırsa limit süreç başına uygulanır ve aşılabilir. Yatay ölçekleme için paylaşılan (ör. Redis tabanlı) bir limiter gerekir.
+- **Alternatif:** Kampanya başına limit; baştan dağıtık bir limiter.
+- **Neden:** Provider limiti kanal bazında işler, kampanya başına limit paralel kampanyalarda aşılır. Tek worker'la süreç içi limiter basit, test edilebilir ve case kapsamı için yeterli.
+
+### 16. Kalıcı kuyruk
+- **Karar:** Gönderim kalıcı bir kuyruk üzerinden yapılır. Kuyruk teknolojisi için bkz. #21.
+- **Alternatif:** Süreç içi bir Go channel.
+- **Neden:** Süreç içi kuyruk restart'ta mesaj kaybeder ve hangi mesajın gittiği bilinmez, bu da "iki kez gitmez" garantisini bozar.
+
+### 17. Gönderimi iptal etme
+- **Karar:** Gönderim sırasında yalnızca iptal desteklenir: kuyrukta bekleyen mesajlar iptal edilir, gönderilmiş olanlar etkilenmez. Duraklatma yok.
+- **Alternatif:** İptal yok; iptal ve duraklat/devam et birlikte.
+- **Neden:** Düşük maliyetle insan kontrolünü gönderim aşamasına da taşıyor. Duraklat/devam et ek durum geçişleri getirir ve çekirdek akışa katkısı az.
+
+---
+
+## Takip ve işletim
+
+### 18. Canlı durum, metrics ve health
+- **Karar:** Dashboard gönderim durumunu SSE ile push olarak alır. `/metrics` Prometheus text formatında. `/healthz` liveness, `/readyz` DB, kuyruk ve provider bağımlılıklarını kontrol eder. Compose'a Prometheus veya Grafana eklenmez.
+- **Alternatif:** Polling; WebSocket; JSON metrics; compose'a gözlemleme yığını eklemek.
+- **Neden:** Sunucudan istemciye tek yönlü akış için SSE yeterli. Prometheus formatı standart, herhangi bir scraper okuyabilir. Gözlemleme yığını kurulum süresi ve karmaşıklık ekler, değerlendirilen şey bu değil.
+
+### 19. Mock LLM uygulama modu
+- **Karar:** LLM bir interface arkasında, gerçek Claude ve mock olmak üzere iki implementasyonla. `ANTHROPIC_API_KEY` yoksa ya da mock modu seçiliyse uygulamanın kendisi de mock ile çalışır. Mock, geçerli çıktının yanında bozuk JSON ve limit aşan çıktı senaryoları da üretebilir.
+- **Alternatif:** Mock'u yalnızca testlerde kullanmak.
+- **Neden:** Değerlendirici key girmeden `docker compose up` ile çekirdek akışı deneyebilir. Hatalı çıktı senaryoları doğrulama yollarının gerçekten test edilmesini sağlar.
+
+### 20. Auth yok, tek kullanıcı
+- **Karar:** Kimlik doğrulama ve çoklu kullanıcı yok; tek bir pazarlamacı varsayılır. README'de belirtilir.
+- **Alternatif:** Basit bir login ve kullanıcı bazlı kampanyalar.
+- **Neden:** Kapsam notu çekirdek akışın sağlamlığını öne çıkarıyor. Auth bu case'te değerlendirilen bir şey değil.
+
+---
+
+## Mimari
+
+### 21. Kuyruk: Postgres `messages` tablosu
+- **Karar:** Kuyruk ayrı bir broker değil, `messages` tablosudur; worker `FOR UPDATE SKIP LOCKED` ile claim eder. Aynı tablo onay snapshot'ı ve idempotency kaydıdır. **Sınır:** Saniyede yüzlerce mesajın üstünde DB yükü artar; o ölçekte ayrı bir broker ve outbox gerekir.
+- **Alternatif:** Redis Streams; River (Postgres tabanlı job kütüphanesi).
+- **Neden:** Kuyruğa alma snapshot'ı yazan transaction'ın içinde kalır, "DB commit oldu ama kuyruğa yazılmadı" ara durumu oluşmaz. Durumun tek kaynağı vardır, iptal tek bir `UPDATE`'tir. Kanal başına 100 mesaj/s için yeterli.
+
+### 22. api ve worker ayrı süreç, aynı binary
+- **Karar:** `api` ve `worker` aynı Go binary'sinin subcommand'ları, compose'ta ayrı container.
+- **Alternatif:** Tek süreç; ayrı binary'ler.
+- **Neden:** Worker tek başına restart edilerek "tekrar gönderim yok" iddiası test edilebilir. Tek binary build ve paylaşılan kodu basit tutar.
+
+### 23. Dashboard SSE kaynağı: DB sorgusu
+- **Karar:** api, dashboard SSE için `messages`'ı `GROUP BY channel, status` ile yaklaşık saniyede bir okur ve değişiklik varsa push eder.
+- **Alternatif:** Postgres `LISTEN/NOTIFY`; worker'dan api'ye doğrudan event.
+- **Neden:** Tek kullanıcı için sorgu ucuz, kaçan bildirim gibi bir hata yolu yok. Kaynak, gönderimin gerçek durumu olan tablonun kendisi.
+
+---
+
+## LLM güvenilirliği
+
+### 24. Segmentte geçersiz çıktı: tek otomatik repair
+- **Karar:** Parse, şema ya da DSL doğrulaması başarısız olursa hata listesiyle bir kez daha çağrılır; yine geçersizse hata UI'a döner. `refusal` ve `max_tokens` repair'a girmez, doğrudan raporlanır. Transport hataları (429, 529, 5xx) SDK'nın retry'ına bırakılır. Her deneme `llm_calls`'a yazılır.
+- **Alternatif:** İlk hatada kullanıcıya dönmek; backend'in çıktıyı kendisinin düzeltmesi.
+- **Neden:** Hataların çoğu geri bildirimle düzelir ve segment kullanıcıya doğrulanmadan gösterilmez, bu yüzden repair görünmezdir. Backend'in düzeltmesi "LLM önerir, backend uygular" ilkesini bozar.
+
+### 25. İçerikte geçersiz çıktı: ihlal gösterimi ve "Claude'a düzelttir"
+- **Karar:** İçerik doğrulanamazsa otomatik repair yapılmaz. İhlaller alan bazında gösterilir (ör. "SMS 172/160"); kullanıcı düzenler ya da "Claude'a düzelttir" ile hata listesini içeren repair çağrısını tetikler.
+- **Alternatif:** Segmentteki gibi otomatik repair.
+- **Neden:** İçerik ekranda akarken görüldü; onu sessizce başka bir metinle değiştirmek kafa karıştırır. Kararı insanda bırakmak ana ilkeyle uyumlu.
+
+### 26. İçerik stream'inin taşınması: POST ve `fetch` stream
+- **Karar:** İçerik `POST` isteğinin `text/event-stream` yanıtıyla akar; istemci `fetch` ve `ReadableStream` ile okur. İstemci bağlantıyı keserse context iptal olur, Claude stream'i kapanır ve hiçbir şey kaydedilmez.
+- **Alternatif:** POST ile başlatıp `EventSource` GET ile dinlemek; WebSocket.
+- **Neden:** Üretim request'e bağlı kalır; arka plan işi, replay buffer ve sahipsiz üretim yaşam döngüsü gerekmez. Üretim zaten kaldığı yerden devam ettirilemediği için reconnect'in değeri yok.
+
+### 27. Alan bazlı stream event'leri
+- **Karar:** Backend Claude'un JSON stream'ini küçük bir streaming JSON decoder'dan geçirir ve `delta {field, text}`, sonunda `result {content, errors}` ya da `error` event'leri yollar.
+- **Alternatif:** Ham JSON delta'larını tarayıcıya iletip istemcide partial JSON parse etmek.
+- **Neden:** İstemci basit kalır, sözleşme tipli olur. Chunk sınırına düşen escape'ler backend'de unit test ile kapatılır.
+
+### 28. Claude adaptörünün key'siz testi
+- **Karar:** Mock LLM interface arkasında kalır. Gerçek Claude adaptörü ayrıca `httptest` sunucusu ve kayıtlı yanıtlarla test edilir: geçerli yanıt, stream, `refusal` ve `max_tokens` dahil.
+- **Alternatif:** Adaptörü yalnız mock üzerinden dolaylı test etmek.
+- **Neden:** Mock, adaptörün kendi parse ve `stop_reason` yollarını hiç çalıştırmaz. Kayıtlı yanıtlar bu yolları API key olmadan test eder.
+
+### 29. Segment eval'ı
+- **Karar:** 10-15 brief ve her biri için seed verisinde beklenen kullanıcı ID kümesi. Beklenen küme elle yazılmış referans sorgudan üretilir ve fixture olarak saklanır. `make eval` gerçek key ile çalışır, `make test`'e dahil değildir. Brief başına exact match, precision ve recall raporlanır; sonuç tablosu README'ye girer.
+- **Alternatif:** Yalnız mock testleri; LLM-as-judge.
+- **Neden:** Mock testleri doğrulamanın çalıştığını gösterir, Claude'un doğru segmenti ürettiğini göstermez. Deterministik seed üzerinde ID kümesi karşılaştırması yoruma yer bırakmaz.
+
+---
+
+## Gönderim güvenilirliği
+
+### 30. Rate limiter burst'ü
+- **Karar:** Kural: kanal başına herhangi bir 1 saniyelik pencerede en fazla 100 mesaj (retry dahil). Uygulama: token bucket, rate 95/s, burst 5 (`rate + burst ≤ 100`). Nominal hızın 95/s olması kabul edilen bedeldir. Test, fake clock ile her kaydırmalı 1 saniyelik pencereyi ölçer.
+- **Alternatif:** rate 100/s, burst 100; rate 99/s, burst 1.
+- **Neden:** Burst 100 olursa dolu bucket ilk saniyede 200'e yakın mesaj çıkarır. `rate + burst ≤ 100` her pencere için limiti garanti eder. Burst 1 neredeyse tam hız verir ama hiç esneklik bırakmaz; 5 mesajlık burst 5/s hız kaybına değer.
+
+### 31. 429 kanalı duraklatır, deneme sayısını tüketmez
+- **Karar:** 429 alınınca kanal `Retry-After` kadar duraklatılır, mesaj deneme sayısı artmadan kuyruğa döner. Deneme sayısını yalnız 5xx ve timeout tüketir. **Sınır:** Provider sürekli 429 dönerse kampanya bitmez; iptal her zaman mümkündür.
+- **Alternatif:** 429'u diğer hatalar gibi mesaj başına deneme sayısına saymak.
+- **Neden:** 429 mesajın değil kanalın sorunu. Deneme sayısını tüketmek sağlam mesajları `failed` yapar ve duraklamadan tekrar denemek limiti daha çok zorlar.
+
+### 32. Provider timeout'u lease süresinden kısa
+- **Karar:** `lease ≥ batch_size / rate + provider_timeout + pay`; varsayılanlar batch 50, timeout 5s, lease 30s. Sonuç yalnız mesajın `claim_id`'si hâlâ o tura aitse yazılır.
+- **Alternatif:** Timeout ve lease'i bağımsız ayarlamak.
+- **Neden:** Timeout lease'ten uzunsa, ilk istek sürerken lease dolar ve aynı mesaj ikinci bir turda eşzamanlı gönderilir. `claim_id` kontrolü geç kalan bir turun sonucu ezmesini engeller.
+
+---
+
+## Test ve çalışma düzeni
+
+### 33. Test veritabanı
+- **Karar:** Compose'ta ayrı bir `postgres-test` (tmpfs, ayrı port). `make verify` onu kaldırır. Veritabanı yoksa DB testleri skip değil fail olur.
+- **Alternatif:** testcontainers-go.
+- **Neden:** Ek bağımlılık ve paket başına başlatma süresi yok, üretimle aynı Postgres sürümü. Sessizce skip edilen test yeşil görünen bir verify üretir.
+
+### 34. CI
+- **Karar:** GitHub Actions her push'ta `make verify` çalıştırır; D1'de kurulur.
+- **Alternatif:** Yalnız yerel doğrulama; CI'ı teslimde eklemek.
+- **Neden:** Yerelde ve CI'da aynı tek komut. Baştan kurulunca her dilim aynı kapıdan geçer.
+
+### 35. Dilim başına oturum ve review
+- **Karar:** Her dilim ayrı bir Claude oturumunda yapılır ve `make verify` ile biter. Dilim sonunda salt-okunur `reviewer` agent'ı (yalnız Read, Glob, Grep) diff'i `DECISIONS.md` ve `CLAUDE.md`'ye göre inceler ve yalnız bulgu raporlar. Teslimden önce temiz bir oturumla bağımsız bir review dilimi (D9) yapılır.
+- **Alternatif:** Tek uzun oturum; review'ı yalnız teslimde yapmak.
+- **Neden:** Kısa oturumlar bağlamı dilime odaklı tutar. Yazmayan bir reviewer bulguyu düzeltmeye kalkmaz; karar insanda kalır. Bağımsız review, inşa eden oturumun varsayımlarını taşımaz.
