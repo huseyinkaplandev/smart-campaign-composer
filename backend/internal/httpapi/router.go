@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Dependencies are the collaborators the routes need.
 type Dependencies struct {
 	ReadinessChecks []Check
+	Pool            *pgxpool.Pool
 	Logger          *slog.Logger
 }
 
@@ -18,6 +21,7 @@ func NewRouter(dependencies Dependencies) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealth)
 	mux.Handle("GET /readyz", newReadinessHandler(dependencies.ReadinessChecks, readinessTimeout, dependencies.Logger))
+	mux.Handle("POST /api/segments/count", newSegmentCountHandler(dependencies.Pool, dependencies.Logger))
 	return mux
 }
 

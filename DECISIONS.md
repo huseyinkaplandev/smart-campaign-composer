@@ -251,3 +251,28 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Karar:** `make verify`'ı Stop hook çalıştırır: yalnız `backend/` veya `frontend/` `HEAD`'den ve son yeşil çalıştırmadan farklıysa koşar, kırmızıysa durmayı engeller ve hatalı satırları ana oturuma döndürür. Agent'lar: `verifier` (haiku, low) `make verify`/`make test` çalıştırıp yalnız geçti/düştü özeti döner; `docs-researcher` (sonnet, medium) bir API ya da kütüphane şeklini resmi dokümandan doğrulayıp kısa cevap ve link döner; `reviewer` (sonnet, high) dilim diff'ini kararlara ve invariant'lara göre inceler.
 - **Alternatif:** `make verify`'ı her seferinde elle istemek; tüm agent'ları ana oturumun modeli ve effort'uyla çalıştırmak.
 - **Neden:** Elle tetikleme unutulur ve test çıktısı ana bağlamı doldurur; hook kapıyı zorunlu kılar, değişiklik yoksa sohbet turlarında koşmaz. Komut çalıştırıp çıktı özetlemek muhakeme istemez, en ucuz model yeter. Doküman okuyup doğru sayfayı seçmek orta düzey muhakeme ister. Review ise ince ihlalleri yakalamalı; bulgu kaçırmanın maliyeti en yüksek olan iş bu.
+
+### 43. Segment DSL: kapalı düğüm türleri, düğüm başına tam anahtar kümesi
+- **Karar:** Kural kökü her zaman grup (`{"all": [...]}` ya da `{"any": [...]}`). Koşullar iki tür: `city` attribute'u (`eq`, `neq`, `in`, `not_in`) ve event (`add_to_cart`, `purchase`; `occurred`, `not_occurred`, `occurred_without_later` + `within_days`). Her düğüm türünün anahtar kümesi sabit ve tam eşleşmeli. Alan, event ve operatör adları koddaki whitelist'ten typed enum'a çevrilir; SQL yalnız sabit parçalar ve `$n` parametrelerinden kurulur, gün aralığı `make_interval(days => $n)` ile bağlanır. İzin alanları (`sms_opt_in`, `email_opt_in`, `phone`, `email`) DSL'de yok.
+- **Alternatif:** Genel `{"field", "op", "value"}` koşulu ve izinli kolon listesi; sürüm alanlı açık şema.
+- **Neden:** Kapalı şemada LLM'in üretebileceği her şekil sayılabilir ve test edilebilir; kolon adı hiçbir yoldan girdiden SQL'e taşınamaz. Örnek brief ve eval senaryoları bu küçük kümeyle ifade edilebiliyor; yeni alan kod ve test değişikliğiyle eklenir.
+
+### 44. Strict parse, tüm hatalar path'li liste, sabit limitler
+- **Karar:** Parse bilinmeyen alan, operatör, event, fazla ya da eksik anahtar, duplicate key, yanlış tip, trailing data, geçersiz UTF-8 ve kontrol/format karakteri içeren değeri reddeder; hiçbir şeyi sessizce yok saymaz ya da düzeltmez. İlk hatada durmaz, tüm hataları `{path, code, message}` listesi olarak döner. İstisna sözdizimi aşamasıdır: bozuk JSON, duplicate key, trailing data ve JSON derinlik aşımı tek hata döner, çünkü bu durumda ağaç güvenilir biçimde gezilemez. Bir koşulda alan, event ya da operatör bilinmese de anahtar kümesi ve değer kontrolleri sürer; operatör bilinmiyorsa iki değer anahtarından hangisi varsa o kontrol edilir. Limitler: grup derinliği 3, koşul 10, `within_days` 1..365 tamsayı, `in` başına 20 değer, değer başına 64 karakter, gövde 16 KiB.
+- **Alternatif:** `encoding/json` ile struct'a decode etmek; ilk hatada durmak.
+- **Neden:** `encoding/json` duplicate key'de sonuncuyu alır, alan adlarını büyük/küçük harf duyarsız eşler ve geçersiz UTF-8'i sessizce değiştirir; bunlar güvenlik sınırında kabul edilemez. Hata listesi D3'te repair prompt'una aynen girer (#24). Limitler sorgu maliyetini ve DoS yüzeyini sınırlar.
+
+### 45. Sayım read-only transaction'da; izin koşulları tek yerde
+- **Karar:** Kitle sayımı `READ ONLY` transaction içinde `SET LOCAL statement_timeout = '5s'` ile çalışır. SMS ve email uygunluk koşulları `segment` paketinde tek sabit çifti; sayım sorgusu bunları backend'de ekler, D5 snapshot sorgusu da aynı sabitleri kullanır.
+- **Alternatif:** Ayrı read-only veritabanı rolü; izin filtresini kuralın parçası yapmak.
+- **Neden:** Derleyici zaten yalnız sabit SQL üretir; read-only transaction ve timeout ikinci savunma hattıdır ve ek rol yönetimi istemez. İzin filtresi LLM'in eline geçerse atlanabilir; backend'de tek yerde olması sayım ile gönderimin aynı kitleyi görmesini sağlar.
+
+### 46. Oturum bağlamı 250 bin token ile sınırlı; bilgi dosyada durur
+- **Karar:** Bu yeni bir karar değil, baştan beri uygulanan bir çalışma kuralıdır. Her oturumun bağlamı `~/.claude/settings.json` içindeki `env.CLAUDE_CODE_AUTO_COMPACT_WINDOW` ayarıyla (`"250000"`) 250 bin token ile sınırlanır ve her dilim ayrı oturumda yapılır (#35). Bilgi chat'te değil dosyada durur: `DECISIONS.md`, `docs/plan.md` ve `CLAUDE.md`. Yeni oturum bunlardan devam eder.
+- **Alternatif:** Sınırsız uzayan tek oturum; bilgiyi konuşma geçmişinde ve otomatik özette taşımak.
+- **Neden:** Bağlam doldukça model baştaki talimatları daha zayıf izler. Her mesajda tüm geçmiş yeniden okunduğu için maliyet artar. Otomatik özetlemede detay kaybolur.
+
+### 47. `make verify` kilitli çalışır
+- **Karar:** `make verify` başlarken `mkdir .verify.lock` ile kilit alır; kilit doluysa bekler, bitince kilidi siler. Adımlar `verify-steps` hedefinde. Yeni araç yok.
+- **Alternatif:** `flock` (macOS'ta varsayılan yok); verifier ile Stop hook'un çakışmamasını yalnız çalışma disipliniyle sağlamak.
+- **Neden:** D2'de Stop hook ve verifier aynı anda `npm ci` çalıştırdı; biri `ENOTEMPTY` ile, öbürü `vue-tsc` bulunamadığı için düştü. `mkdir` atomiktir ve her yerde vardır.

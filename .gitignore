@@ -4,3 +4,4 @@
 .remember/
 frontend/node_modules/
 frontend/dist/
+.verify.lock/

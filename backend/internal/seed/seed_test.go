@@ -6,31 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"smart-campaign-composer/backend/internal/seed/seedtest"
 	"smart-campaign-composer/backend/internal/store/storetest"
 )
-
-// sampleBriefAudience is the hand-written reference query for the case's
-// sample brief: users in İstanbul who added to cart in the last 30 days and
-// made no purchase after that add (DECISIONS #4). Later slices compare the
-// compiled segment DSL against this query.
-const sampleBriefAudience = `
-SELECT u.id, u.sms_opt_in AND u.phone IS NOT NULL, u.email_opt_in AND u.email IS NOT NULL
-FROM users u
-WHERE u.city = 'İstanbul'
-  AND EXISTS (
-    SELECT 1
-    FROM user_events cart
-    WHERE cart.user_id = u.id
-      AND cart.type = 'add_to_cart'
-      AND cart.occurred_at >= now() - interval '30 days'
-      AND NOT EXISTS (
-        SELECT 1
-        FROM user_events purchase
-        WHERE purchase.user_id = u.id
-          AND purchase.type = 'purchase'
-          AND purchase.occurred_at > cart.occurred_at
-      )
-  )`
 
 func TestRunCounts(t *testing.T) {
 	ctx := context.Background()
@@ -83,7 +61,7 @@ func TestRunSampleBriefAudienceIsNotEmpty(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	rows, err := database.Pool.Query(ctx, sampleBriefAudience)
+	rows, err := database.Pool.Query(ctx, seedtest.SampleBriefAudienceSQL)
 	if err != nil {
 		t.Fatalf("audience query: %v", err)
 	}

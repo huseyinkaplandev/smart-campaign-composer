@@ -104,6 +104,7 @@ func runAPI(ctx context.Context, logger *slog.Logger, databaseURL string) error 
 		Addr: address,
 		Handler: httpapi.NewRouter(httpapi.Dependencies{
 			ReadinessChecks: []httpapi.Check{{Name: "db", Run: pool.Ping}},
+			Pool:            pool,
 			Logger:          logger,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,

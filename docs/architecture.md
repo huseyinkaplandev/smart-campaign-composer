@@ -76,6 +76,7 @@ draft ──segment ok──▶ audience_ready ──content ok──▶ content
    - Çıktı parse edilir, DSL doğrulanır (alan/operatör whitelist'i, derinlik limiti, değer aralıkları).
    - Geçersizse hata listesiyle tek bir otomatik repair çağrısı yapılır. `refusal` ve `max_tokens` repair'a girmez, doğrudan raporlanır.
    - Kural parametreli SQL'e derlenir, üç sayı hesaplanır → `audience_ready`.
+   - Sayım tek başına da çağrılabilir (D2): `POST /api/segments/count`, gövde kural JSON'u. Yanıtlar: 200 `{matched, sms_eligible, email_eligible}`, 422 `{errors: [{path, code, message}]}`, 413 (gövde 16 KiB üstü), 504 (statement timeout ya da istek iptali), 500 (diğer DB hataları, detay yalnız log'da).
 3. **İçerik.** `POST /api/campaigns/:id/content` (`text/event-stream` yanıt; istemci `fetch` + `ReadableStream` ile okur)
    - Backend Claude stream'ini streaming JSON decoder'dan geçirir ve alan bazlı event'ler yollar: `delta {field, text}`, sonunda `result {content, errors}` ya da `error`.
    - İstemci bağlantıyı keserse context iptal olur, Claude stream'i kapanır, hiçbir şey kaydedilmez.
