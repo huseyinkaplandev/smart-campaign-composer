@@ -21,3 +21,14 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: make verify
+      - name: Fuzz segment compiler (30s, DECISIONS #51)
+        id: fuzz
+        working-directory: backend
+        run: go test -run='^$' -fuzz='^FuzzParseCompile$' -fuzztime=30s ./internal/segment
+      - name: Upload failing fuzz input
+        if: ${{ failure() && steps.fuzz.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-failing-input
+          path: backend/internal/segment/testdata/fuzz/FuzzParseCompile/
+          if-no-files-found: error

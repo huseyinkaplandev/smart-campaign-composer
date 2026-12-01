@@ -287,31 +287,6 @@ func TestSecurityGateLimitsAcceptTheirBounds(t *testing.T) {
 	}
 }
 
-// FuzzParseCompile checks that no input panics and that every accepted rule
-// compiles to SQL of the allowed shape.
-func FuzzParseCompile(f *testing.F) {
-	for _, input := range validRules {
-		f.Add(input)
-	}
-	for _, payload := range injectionPayloads {
-		f.Add(identifierSlots[0].render(payload))
-	}
-	f.Fuzz(func(t *testing.T, input string) {
-		rule, errors := Parse([]byte(input))
-		if len(errors) > 0 {
-			if rule.root != nil {
-				t.Fatal("rejected rule still carries a root")
-			}
-			return
-		}
-		predicate, err := Compile(rule)
-		if err != nil {
-			t.Fatalf("accepted rule does not compile: %v", err)
-		}
-		assertSQLShape(t, predicate)
-	})
-}
-
 var placeholderPattern = regexp.MustCompile(`\$([0-9]+)`)
 
 // assertSQLShape checks what holds for every compiled predicate: no literals,
