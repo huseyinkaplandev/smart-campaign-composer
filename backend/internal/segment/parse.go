@@ -251,7 +251,7 @@ func (p *parser) parseAttributeCondition(path string, fields map[string]json.Raw
 	switch {
 	case !operatorOK:
 		optional = append(optional, "value", "values")
-	case parsedOperator == operatorEqual || parsedOperator == operatorNotEqual:
+	case parsedOperator.takesSingleValue():
 		required = append(required, "value")
 	default:
 		required = append(required, "values")
@@ -293,7 +293,7 @@ func (p *parser) parseEventCondition(path string, fields map[string]json.RawMess
 	switch {
 	case !operatorOK:
 		optional = append(optional, "later_event")
-	case parsedOperator == operatorOccurredWithoutLater:
+	case parsedOperator.takesLaterEvent():
 		required = append(required, "later_event")
 	}
 	keysOK := p.checkKeys(path, fields, required, optional)
@@ -405,23 +405,30 @@ func (p *parser) decodeValue(path string, raw json.RawMessage) (string, bool) {
 	if !ok {
 		return "", false
 	}
+	if code, message := valueProblem(value); code != "" {
+		p.fail(path, code, message)
+		return "", false
+	}
+	return value, true
+}
+
+// valueProblem returns the error code and message for a value Parse rejects,
+// or empty strings for an acceptable value. OutputSchema applies it to cities.
+func valueProblem(value string) (string, string) {
 	switch {
 	case value == "":
-		p.fail(path, CodeInvalidValue, "value is empty")
-		return "", false
+		return CodeInvalidValue, "value is empty"
 	case utf8.RuneCountInString(value) > MaxValueRunes:
-		p.fail(path, CodeOutOfRange, fmt.Sprintf("value is longer than %d characters", MaxValueRunes))
-		return "", false
+		return CodeOutOfRange, fmt.Sprintf("value is longer than %d characters", MaxValueRunes)
 	}
 	for _, character := range value {
 		// encoding/json turns lone surrogate escapes into U+FFFD; reject them
 		// instead of passing a silently altered value on.
 		if character == utf8.RuneError || unicode.IsControl(character) || unicode.Is(unicode.Cf, character) {
-			p.fail(path, CodeInvalidValue, "value contains a control, format or replacement character")
-			return "", false
+			return CodeInvalidValue, "value contains a control, format or replacement character"
 		}
 	}
-	return value, true
+	return "", ""
 }
 
 func (p *parser) decodeValues(path string, raw json.RawMessage) ([]string, bool) {

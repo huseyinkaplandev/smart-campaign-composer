@@ -96,3 +96,23 @@ var (
 		"occurred_without_later": operatorOccurredWithoutLater,
 	}
 )
+
+// takesSingleValue reports whether an attribute operator takes "value" rather
+// than "values". Parse and OutputSchema both read it, so they cannot drift.
+func (o operator) takesSingleValue() bool {
+	return o == operatorEqual || o == operatorNotEqual
+}
+
+// takesLaterEvent reports whether an event operator needs "later_event".
+func (o operator) takesLaterEvent() bool {
+	return o == operatorOccurredWithoutLater
+}
+
+func (k groupKind) key() string {
+	for name, kind := range groupKeys {
+		if kind == k {
+			return name
+		}
+	}
+	return ""
+}

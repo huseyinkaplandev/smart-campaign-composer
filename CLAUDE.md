@@ -44,6 +44,9 @@ Core principle: **the LLM proposes, the backend enforces the rules, the human ap
 - Files under a settings `ask` rule (`DECISIONS.md`, security and fuzz tests, `backend/security-gates.min`, `eval/expected/`) change only through Edit or Write, never through Bash (`sed`, `perl`, `cat >>`, heredoc); Bash skips the `ask` prompt (DECISIONS #49).
 - Before using an external API, SDK or tool shape, ask the `docs-researcher` agent (invariant 9).
 - End of slice: Stop hook green, then run the `reviewer` agent with the slice id, `git diff` output and changed file list in the prompt. Report its findings; fix only what the user accepts. Update the slice's status in `docs/plan.md`. The slice is not done until every new `docs/lessons.md` line has an `Önlem:` (test > `make verify` check > hook > CLAUDE.md rule).
+- A new agent file may not be loaded in the session that writes it ("not found"). Define an agent one session before it is needed; if it is still not found, run a general-purpose agent with the same role file, model and effort (DECISIONS #52).
+- Mark a slice part done in `docs/plan.md` or its plan file only after the Stop hook is green, the reviewer has run and its accepted findings are fixed.
+- When a new test passes on its first run against existing code, break the code on purpose with a few mutations, check that a test catches each one, restore the code, and record each mutation and the catching test in `docs/lessons.md` or the slice's plan file.
 - Agent models and effort levels: DECISIONS #42.
 - Never commit unless asked. Never push.
 
