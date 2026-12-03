@@ -36,7 +36,13 @@ Mock modda taze seed'de kitle 291 kişi, SMS 152, e-posta 183 çıkar; seed eski
 | Hata senaryoları | `LLM_MOCK_SCENARIO` ya da istek başına `X-LLM-Mock-Scenario` header'ı | Header okunmaz |
 | Anahtar yoksa | Çalışır | Süreç açık bir hata ile başlamaz, sessizce mock'a düşmez (#60) |
 
-Mock modda ürün adının yanında "Örnek veri" chip'i durur; üzerine gelince ya da odaklanınca brief'in okunmadığını, hep aynı örnek kural ve içeriğin geldiğini ve gerçek üretim için anahtar gerektiğini söyler. Arayüz modu `GET /api/mode`'dan okur. "Yeniden üret" sıradaki hazır metni getirir; kural ve sayılar aynı kalır. Mock cevap, ilerleme durumu görünsün diye bir saniye bekler (`LLM_MOCK_DELAY`; smoke ve e2e'de sıfır).
+Mock modda sol menüde ürün adının altında "Örnek veri" chip'i durur; üzerine gelince ya da odaklanınca brief'in okunmadığını, hep aynı örnek kuralın geldiğini, içeriğin birkaç hazır metin arasında döndüğünü ve gerçek üretim için anahtar gerektiğini söyler. Claude modunda chip görünmez. Arayüz modu `GET /api/mode`'dan okur. "Yeniden üret" sıradaki hazır metni getirir; kural ve sayılar aynı kalır. Mock cevap, ilerleme durumu görünsün diye bir saniye bekler (`LLM_MOCK_DELAY`; smoke ve e2e'de sıfır).
+
+Denemelerden sonra temiz başlamak için (bütün kampanyaları ve mesajları siler, kullanıcıları taze seed ile yeniden kurar, geri alınamaz):
+
+```bash
+make reset-data
+```
 
 Gönderim iki modda da mock provider'a gider; gerçek SMS ya da e-posta çıkmaz. Anahtarı yalnız `api` container'ı alır. Ayarlar [.env.example](.env.example) içinde açıklanır.
 
@@ -73,11 +79,12 @@ draft ──segment──▶ audience_ready ──content──▶ content_ready
 - **İçerik.** SMS 160, konu 80 karakter; değişken whitelist'i, yer tutucu ve uydurma link kontrolleri vardır. Hiçbir metin kırpılmaz (#63).
 - **Onay.** Tek transaction: kural ve içerik yeniden doğrulanır, izin filtresi uygulanır, her alıcının mesajı render edilip `messages` tablosuna dondurulur (#68, #69). Tablo aynı zamanda kuyruktur (#21).
 - **Gönderim.** Kanal başına saniyede en fazla 100 mesaj, retry dahil (ticker 95/s, #30). Alıcı ve kanal başına tek satır; provider'a her denemede aynı `Idempotency-Key` gider (#14). 429 kanalı duraklatır ve deneme sayısını tüketmez (#31).
-- **Takip.** Arayüz gönderim sürerken iki saniyede bir sorgular (#18). Kampanya kimliği adreste durur, yenilemede aynı kampanya açılır. Sol menüde son beş kampanya durur; "Tümünü gör" en yeni 20 kampanyayı ayrı görünümde açar (#77).
+- **Takip.** Arayüz gönderim sürerken iki saniyede bir sorgular (#18). Kampanya kimliği adreste durur, yenilemede aynı kampanya açılır. "Tümünü gör" en yeni 20 kampanyayı ayrı görünümde açar (#77).
+- **Yerleşim.** Üst bar yoktur. Sol menüde üstten alta logo, ürün adı ve "Örnek veri" chip'i, beş adım, son beş kampanya, en altta her zaman görünen tek "Yeni kampanya" tuşu durur. Sağda adımlar ve kaydırınca yerinde kalan özet paneli tek blok olarak ortalanır. Dar ekranda menü sol üstteki tuşla açılır.
 
 ### Ekranlar
 
-Hepsi mock modda çekildi ([ayrıntı](docs/screenshots/README.md)): [brief](docs/screenshots/1-brief.png), [kitle](docs/screenshots/2-audience.png), [içerik ve onay](docs/screenshots/3-content-and-approval.png), [gönderim](docs/screenshots/4-sending.png), [tamamlandı](docs/screenshots/5-completed.png). Tasarımın önceki hali: [docs/before](docs/before), sonraki hali: [docs/after](docs/after), mobil: [docs/after-iphone-webkit](docs/after-iphone-webkit).
+Hepsi mock modda çekildi ([ayrıntı](docs/screenshots/README.md)): [brief](docs/screenshots/1-brief.png), [kitle](docs/screenshots/2-audience.png), [içerik ve onay](docs/screenshots/3-content-and-approval.png), [gönderim](docs/screenshots/4-sending.png), [tamamlandı](docs/screenshots/5-completed.png). Tasarım turunun kayıtları, bugünkü yerleşimden eskidir: öncesi [docs/before](docs/before), sonrası [docs/after](docs/after), mobil [docs/after-iphone-webkit](docs/after-iphone-webkit).
 
 ## Ajanlarla nasıl çalıştım
 
@@ -128,6 +135,12 @@ Panelin görünüşü Insider One'ın herkese açık sitesinden okunan değerler
 - `api` yeniden yaratılıp adresi değişirse `web` yeniden başlatılana kadar 502 döner.
 
 Kalan küçük maddeler: [docs/plan.md](docs/plan.md).
+
+## İlk ekleyeceklerim
+
+1. **Onayın ekrandaki kural sürümüne bağlanması.** `approve` isteği ekranda görülen kural ve içerik sürümünü taşır; veritabanındaki sürüm farklıysa onay reddedilir.
+2. **Kanal seçimi.** Kampanya yalnız SMS, yalnız e-posta ya da ikisi olarak kurulabilir.
+3. **Gönderim sonucunun CSV olarak dışa aktarılması.** Alıcı listesi kişisel veridir ve bugün kimlik doğrulama yoktur (#20); önce kimin indirebileceğine dair yetki kararı gerekir.
 
 ## Bilinçli kapsam dışı
 

@@ -56,6 +56,12 @@ Dilimlerde yaşanan hatalar. Her satır: ne oldu, neden oldu, şimdi ne yakalıy
 - `TestAPIProcessNeedsTheProvider` kod yokken yeşildi. Neden: 8080 dolu olduğu için süreç zaten hata veriyordu, test hatanın hangisi olduğuna bakmıyordu. Önlem: test `HTTP_ADDR` olarak `127.0.0.1:0` kullanır; stub'a karşı kırmızı görüldü.
 - Test yardımcısı kampanyayı önce `sending` yapıp mesajları sonra ekliyordu; çalışan worker boş kampanyayı `failed` yapıyordu. Neden: bitiş sorgusu mesajsız kampanyayı bitmiş sayar. Önlem: yardımcı durumu en son yazar; üründe onay mesajları ve durumu tek transaction'da yazar (`TestConcurrentApprovalsLetOneThrough`).
 
+## Arayüz geri bildirimi
+
+- Metin satırı sınırı bileşenlerin kendi genişlik sınırlarını ezdi. Neden: kural App.vue'da `.steps :deep(...)` ile yazılmıştı, bileşen stilinden daha özgüldü. Önlem: kural `style.css` içinde `@layer base`'e taşındı; layer'daki kural bileşen stilini ezemez. Kural, test edilemez.
+- Yerleşim değişince iki e2e testi çekmeceyi `navigation` rolüyle aradı ve bulamadı. Neden: menü geniş ekranda `nav`, dar ekranda `dialog`'dur. Önlem: `ui-feedback.spec.ts` rolü genişliğe göre seçer; `make e2e` yakalar.
+- Çekmecedeki odak döngüsü pasif tuşu son öğe sayıyordu; istek sürerken Tab çekmeceden çıkardı (kod okunurken bulundu). Neden: seçici `button` diyordu, pasif tuş odak alamaz. Önlem: `StepDrawer.vue` seçicisi `button:not(:disabled)`. Testi yok. Kural, test edilemez.
+
 ## Çalışma düzeni
 
 - Edit aracı `old_string` içindeki escape metnini de decode etti; eşleşme bulunamadı. Neden: Write'taki decode Edit'in arama metninde de var. Önlem: kaynakta escape metni tutulmaz, girdiler kod noktasından ve `jsonEscape` ile kurulur; `TestSecurityGateInputsAreReal` ve `scripts/check-invisible.pl` bozulmayı yakalar (#48).
