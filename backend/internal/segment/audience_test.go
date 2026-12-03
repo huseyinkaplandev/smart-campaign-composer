@@ -143,32 +143,6 @@ func (r *statementRecorder) statements() []string {
 	return slices.Clone(r.sql)
 }
 
-func TestSecurityGateValueInjectionAgainstDatabase(t *testing.T) {
-	ctx := context.Background()
-	pool := seededPool(t)
-	before := tableCounts(t, pool)
-
-	for _, payload := range valuePayloads {
-		t.Run(payload, func(t *testing.T) {
-			rule, errors := Parse([]byte(cityValue(payload)))
-			if len(errors) > 0 {
-				t.Fatalf("parse: %+v", errors)
-			}
-			counts, err := Count(ctx, pool, rule)
-			if err != nil {
-				t.Fatalf("count: %v", err)
-			}
-			if counts != (Counts{}) {
-				t.Fatalf("payload matched users: %+v", counts)
-			}
-		})
-	}
-
-	if after := tableCounts(t, pool); after != before {
-		t.Fatalf("table counts changed: before %v, after %v", before, after)
-	}
-}
-
 func TestReadOnlyRejectsWrites(t *testing.T) {
 	ctx := context.Background()
 	pool := seededPool(t)

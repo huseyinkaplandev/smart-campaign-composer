@@ -179,6 +179,7 @@ Reviewer sonrası eklenen testler mevcut koda karşı ilk denemede yeşildi; her
 - `citiesSQL`'den `COLLATE "C"` silindi → `TestLoadCitiesUsesByteOrderWhenColumnCollationIsNot` kırmızı; eski `TestLoadCitiesReturnsDistinctCitiesInByteOrder` yeşil kaldı (reviewer haklıydı).
 - `LoadCities` `readOnly` yerine doğrudan `pool` ile sorguladı → `TestLoadCitiesRunsInReadOnlyTransactionWithTimeout`.
 - Count handler'ı 0 eşleşmede 422 döndü → `TestSegmentCountUnknownCityMatchesNobody`.
+- `compile.go`'da `in` için `= ANY(` yerine `= ALL(`; ayrı denemede `in` yalnız ilk değeri bağladı (`values[:1]`) → ikisinde de `TestSegmentCountUnknownCityBesideSeededCityChangesNothing` kırmızı (`Matched` 1795 yerine 0); `TestSegmentCountUnknownCityMatchesNobody` iki mutasyonda da yeşil kaldı.
 
 ---
 

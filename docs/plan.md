@@ -18,3 +18,5 @@ Durum değerleri: `bekliyor`, `devam ediyor`, `tamam`.
 | D10 | Teslim | README (kurulum, mimari özeti, eval sonuç tablosu, yapılamayanlar), `make e2e`, `ai-sessions/` | e2e: compose up → brief → `completed`, tekrar gönderim yok | bekliyor |
 
 **D1 notu:** D2'nin compile sonucunu karşılaştıracağı referans SQL `backend/internal/seed/seedtest` içindeki `SampleBriefAudienceSQL` (D2'de oraya taşındı); seed çıktısı `goldenFingerprint` ile sabit, seed değişirse D3 eval fixture'ları yeniden üretilmeli; `ANTHROPIC_API_KEY` artık hiçbir container'a gitmiyor, D3'te `api`'ye açıkça eklenmeli; yerel shell'de `NODE_ENV=production` olduğundan npm komutları `--include=dev` ister. D2'ye geçilebilir: evet.
+
+**D5 notu:** Bilinmeyen şehir count endpoint'inde 200 ve 0 kişi döner (#54); bu D5'te ele alınacak.
