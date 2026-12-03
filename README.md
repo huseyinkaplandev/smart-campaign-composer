@@ -32,9 +32,11 @@ Mock modda taze seed'de kitle 291 kişi, SMS 152, e-posta 183 çıkar; seed eski
 | | Mock mod (varsayılan) | Claude modu |
 |---|---|---|
 | Nasıl | Hiçbir şey yapmayın | `.env.example`'ı `.env`'e kopyalayın, `LLM_MODE=claude` ve `ANTHROPIC_API_KEY` verin, `docker compose up` |
-| Kural ve içerik | Sabit cevaplar; gerçek model çağrısı yok | `claude-haiku-5-5`, tamir çağrısı `claude-sonnet-5-5` |
+| Kural ve içerik | Sabit kural ve sırayla dönen üç hazır metin; gerçek model çağrısı yok | `claude-haiku-5-5`, tamir çağrısı `claude-sonnet-5-5` |
 | Hata senaryoları | `LLM_MOCK_SCENARIO` ya da istek başına `X-LLM-Mock-Scenario` header'ı | Header okunmaz |
 | Anahtar yoksa | Çalışır | Süreç açık bir hata ile başlamaz, sessizce mock'a düşmez (#60) |
+
+Mock modda sayfanın üstünde kalıcı bir not durur: kural ve metinler brief'ten üretilmez, gerçek üretim için anahtar gerekir. Arayüz modu `GET /api/mode`'dan okur. "Yeniden üret" sıradaki hazır metni getirir; kural ve sayılar aynı kalır. Mock cevap, ilerleme durumu görünsün diye bir saniye bekler (`LLM_MOCK_DELAY`; smoke ve e2e'de sıfır).
 
 Gönderim iki modda da mock provider'a gider; gerçek SMS ya da e-posta çıkmaz. Anahtarı yalnız `api` container'ı alır. Ayarlar [.env.example](.env.example) içinde açıklanır.
 
@@ -70,7 +72,7 @@ draft ──segment──▶ audience_ready ──content──▶ content_ready
 - **İçerik.** SMS 160, konu 80 karakter; değişken whitelist'i, yer tutucu ve uydurma link kontrolleri vardır. Hiçbir metin kırpılmaz (#63).
 - **Onay.** Tek transaction: kural ve içerik yeniden doğrulanır, izin filtresi uygulanır, her alıcının mesajı render edilip `messages` tablosuna dondurulur (#68, #69). Tablo aynı zamanda kuyruktur (#21).
 - **Gönderim.** Kanal başına saniyede en fazla 100 mesaj, retry dahil (ticker 95/s, #30). Alıcı ve kanal başına tek satır; provider'a her denemede aynı `Idempotency-Key` gider (#14). 429 kanalı duraklatır ve deneme sayısını tüketmez (#31).
-- **Takip.** Arayüz gönderim sürerken iki saniyede bir sorgular (#18).
+- **Takip.** Arayüz gönderim sürerken iki saniyede bir sorgular (#18). Kampanya kimliği adreste durur, yenilemede aynı kampanya açılır; son 20 kampanya sayfanın altında listelenir (#77).
 
 ### Ekranlar
 
@@ -112,6 +114,14 @@ Panelin görünüşü Insider One'ın herkese açık sitesinden okunan değerler
 - Kimlik doğrulama yok, tek kullanıcı varsayılır (#20). Onaylanan gönderim iptal edilemez ya da duraklatılamaz (#17); onaydan sonra geri çekilen izin kuyruktaki mesajı durdurmaz (#69).
 - Worker at-least-once'tır; çift gönderimi provider'ın `Idempotency-Key` kontrolü engeller (#70). Mock provider anahtarları bellekte tutar ve restart'ta unutur, 429 üretmez (#72).
 - Hız sınırı süreç içidir; birden fazla `api` replikası limiti süreç başına uygular (#15, #22).
+- İkinci modelin (Codex) incelemesinden kalanlar (#78):
+  - Onay, ekranda görülen kural sürümüne bağlı değildir; `approve` o anda veritabanında duran kuralı ve içeriği onaylar.
+  - Sağlayıcı istemcisi yalnız 200'ü başarı sayar; başka bir 2xx geçici hata gibi yeniden denenir.
+  - Mock sağlayıcı, daha önce kabul ettiği bir anahtarda da rastgele hata dönebilir.
+  - Her zaman doğru olan geçerli bir kural bütün kullanıcıları seçebilir; buna karşı tek engel onaydan önce görülen sayılardır.
+  - Aynı telefon iki kullanıcı kaydında olabilir (`phone` tekil değildir) ve o numaraya iki SMS gider.
+  - Gelecek tarihli olaylar "son N gün" penceresine girer; pencerenin yalnız alt sınırı vardır.
+  - `Retry-After` altmış saniyede kesilir; provider daha uzun beklemesini istese de kanal bir dakika sonra yeniden dener.
 - E-posta düz metin gider; #13'teki HTML template kurulmadı.
 - `api` yeniden yaratılıp adresi değişirse `web` yeniden başlatılana kadar 502 döner.
 
