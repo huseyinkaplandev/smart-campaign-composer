@@ -8,13 +8,14 @@ import { describeSms } from '../sms-info';
 import AppIcon from './AppIcon.vue';
 import EmptyState from './EmptyState.vue';
 import InfoHint from './InfoHint.vue';
-import StepSkeleton from './StepSkeleton.vue';
+import StepPlaceholder from './StepPlaceholder.vue';
+import StepProgress from './StepProgress.vue';
 
 const props = defineProps<{
   content: CampaignContent | null;
   canGenerate: boolean;
   isBusy: boolean;
-  isGenerating: boolean;
+  progressText: string | null;
 }>();
 
 const emit = defineEmits<{ generate: [] }>();
@@ -74,11 +75,9 @@ const preview = computed(() => (props.content === null ? null : previewContent(p
       </dl>
     </article>
   </div>
-  <StepSkeleton v-else-if="props.isGenerating" :blocks="2" height="220px" />
-  <EmptyState
-    v-else
-    text="Kitle hazır. SMS ve email önizlemesi içerik üretilince burada görünür."
-  />
+  <StepPlaceholder v-else :blocks="2" :is-loading="props.progressText !== null">
+    <EmptyState text="Kitle hazır. SMS ve email önizlemesi içerik üretilince burada görünür." />
+  </StepPlaceholder>
   <div v-if="props.canGenerate" class="actions">
     <Button
       type="button"
@@ -89,6 +88,7 @@ const preview = computed(() => (props.content === null ? null : previewContent(p
       <AppIcon :name="props.content === null ? 'sparkle' : 'arrows-clockwise'" />
       {{ props.content === null ? 'İçerik üret' : 'İçeriği yeniden üret' }}
     </Button>
+    <StepProgress v-if="props.progressText !== null" :text="props.progressText" />
   </div>
 </template>
 

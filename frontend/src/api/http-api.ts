@@ -6,6 +6,7 @@ import {
   isContentResponse,
   isCreateCampaignResponse,
   isErrorBody,
+  isModeResponse,
   isSegmentResponse,
 } from './response-guards';
 
@@ -61,6 +62,7 @@ function parseJson(text: string): unknown {
 
 export function createHttpApi(): CampaignApi {
   return {
+    getMode: () => request('GET', '/api/mode', isModeResponse),
     createCampaign: (brief) =>
       request('POST', '/api/campaigns', isCreateCampaignResponse, { brief }),
     generateSegment: (campaignId) =>

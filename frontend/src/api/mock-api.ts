@@ -174,6 +174,11 @@ export function createMockApi({ latencyMs = 900, now = Date.now }: MockOptions =
   }
 
   return {
+    async getMode() {
+      await wait();
+      return { llm_mode: 'mock' };
+    },
+
     async createCampaign(brief) {
       await wait();
       if (brief.trim() === '') {

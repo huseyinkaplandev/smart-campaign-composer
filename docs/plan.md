@@ -25,6 +25,8 @@ Durum değerleri: `bekliyor`, `devam ediyor`, `tamam`.
 
 **D10 notu:** Base: ab33df1576a50bab2dfb6f876793e4696612d70b. Oturum teslim paketini yapar: README, `scripts/` altında ai-sessions dönüştürücüsü ve `make ai-sessions`, geçmişi olmayan bir ajanla temiz klon testi. Uygulama kodu değişmez. Temiz klon testi (2026-12-03, `.env` yok, mock mod, ayrı proje adı ve portlar): kurulum, brief'ten tamamlanmaya akış ve `make test` geçti. Bulgu: README'deki beklenen 286 eski seed'in sayısıydı; taze seed 291 / 152 / 183 verir, README düzeltildi.
 
+**Arayüz geri bildirimi notu:** Base: 87487c79c927e4f1ec9ec8aff44dfbd611093e4c. Oturum elle denemede bulunan üç sorunu sırayla düzeltir, her biri ayrı commit: mock mod notu ve ilerleme durumu, kampanya kimliği adreste, geçmiş kampanyalar listesi. Dönüş: `git reset --hard before-ui-feedback`.
+
 **Arayüz birleştirme notu:** Base: 53470673443719ac4d9a412f020be8e4670ff3e5. Oturum `frontend-flow` dalını `main`e alır ve gerçek backend ile uçtan uca çalıştırır; yeni özellik, yeniden tasarım ve refactor yok. Uçtan uca test `make e2e`'dir (DECISIONS #74). Gerçek Claude ile bir tur (2026-12-03, kampanya 45, `LLM_MAX_RETRIES=0`): 2 çağrı, 0 tamir, `completed` (SMS 206/206, email 228/228). Segment `claude-haiku-5-5`: 3593 giriş, 84 çıkış token, 2,0 s. İçerik `claude-haiku-5-5`: 1090 giriş, 317 çıkış token, 3,0 s. Toplam 4683 giriş, 401 çıkış. Bu turun görüntüleri silindi; `docs/screenshots/` mock modda yeniden çekildi.
 
 Bilinen sorunlar (bu oturumda bulundu, düzeltilmedi):

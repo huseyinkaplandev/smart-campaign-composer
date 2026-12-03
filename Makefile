@@ -17,7 +17,7 @@ test: test-db
 # Starts the api in mock mode, whatever .env says, and walks one campaign
 # through it. Needs Docker, curl and jq. Leaves the api running in mock mode.
 smoke:
-	LLM_MODE=mock LLM_MOCK_SCENARIO=valid docker compose up -d --build api
+	LLM_MODE=mock LLM_MOCK_SCENARIO=valid LLM_MOCK_DELAY=0s docker compose up -d --build api
 	scripts/smoke.sh
 
 # Starts the whole system in mock mode, whatever .env says, and drives the real
@@ -26,7 +26,7 @@ smoke:
 # mock mode. The restart is needed because nginx resolves the api address only
 # when it starts, and a recreated api may get another one.
 e2e:
-	LLM_MODE=mock LLM_MOCK_SCENARIO=valid docker compose up -d --build web
+	LLM_MODE=mock LLM_MOCK_SCENARIO=valid LLM_MOCK_DELAY=0s docker compose up -d --build web
 	docker compose restart web
 	cd e2e && npm ci --include=dev && npx playwright install --only-shell chromium
 	cd e2e && npm run typecheck && npm test

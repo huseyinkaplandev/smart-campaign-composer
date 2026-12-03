@@ -73,6 +73,9 @@ done
 call 'mock mode' 400 POST /api/campaigns/0/content -H 'X-LLM-Mock-Scenario: no_such_scenario'
 check_error 'mock mode' unknown_mock_scenario
 
+call 'mode' 200 GET /api/mode
+check 'mode' 'keys_are(["llm_mode"]) and .llm_mode == "mock"'
+
 call 'create' 201 POST /api/campaigns -H 'Content-Type: application/json' \
   --data-binary "$(jq -cn --arg brief "$brief" '{brief: $brief}')"
 check 'create' 'keys_are(["id", "status"]) and (.id | count) and .status == "draft"'

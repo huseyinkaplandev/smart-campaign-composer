@@ -43,6 +43,7 @@ services:
       <<: *backend-env
       LLM_MODE: ${LLM_MODE:-mock}
       LLM_MOCK_SCENARIO: ${LLM_MOCK_SCENARIO:-valid}
+      LLM_MOCK_DELAY: ${LLM_MOCK_DELAY:-1s}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       LLM_SEGMENT_MODEL: ${LLM_SEGMENT_MODEL:-}
       LLM_CONTENT_MODEL: ${LLM_CONTENT_MODEL:-}

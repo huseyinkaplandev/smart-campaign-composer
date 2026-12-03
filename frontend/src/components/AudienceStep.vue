@@ -9,13 +9,14 @@ import AppIcon from './AppIcon.vue';
 import EmptyState from './EmptyState.vue';
 import InfoHint from './InfoHint.vue';
 import RuleSummary from './RuleSummary.vue';
-import StepSkeleton from './StepSkeleton.vue';
+import StepPlaceholder from './StepPlaceholder.vue';
+import StepProgress from './StepProgress.vue';
 
 const props = defineProps<{
   campaign: Campaign;
   canRegenerate: boolean;
   isBusy: boolean;
-  isGenerating: boolean;
+  progressText: string | null;
 }>();
 const emit = defineEmits<{ generate: [] }>();
 
@@ -71,8 +72,9 @@ const metrics = computed(() => {
     </div>
     <RuleSummary :rule="props.campaign.rule" />
   </template>
-  <StepSkeleton v-else-if="props.isGenerating" :blocks="3" height="132px" />
-  <EmptyState v-else text="Bu brief için henüz bir kitle önerisi yok." />
+  <StepPlaceholder v-else :blocks="3" :is-loading="props.progressText !== null">
+    <EmptyState text="Bu brief için henüz bir kitle önerisi yok." />
+  </StepPlaceholder>
   <div v-if="props.canRegenerate" class="actions">
     <Button
       type="button"
@@ -83,7 +85,8 @@ const metrics = computed(() => {
       <AppIcon :name="props.campaign.rule === null ? 'sparkle' : 'arrows-clockwise'" />
       {{ props.campaign.rule === null ? 'Kitle öner' : 'Kitleyi yeniden öner' }}
     </Button>
-    <p v-if="props.campaign.content !== null" class="hint">
+    <StepProgress v-if="props.progressText !== null" :text="props.progressText" />
+    <p v-if="props.campaign.content !== null" class="hint replace">
       Kitle yeniden önerilirse üretilmiş içerik silinir.
     </p>
   </div>
@@ -132,6 +135,11 @@ dt {
   border-radius: 12px;
   background: var(--panel-warning-surface);
   color: var(--panel-warning);
+}
+
+/* Its own line, so the progress text beside the button never moves it. */
+.replace {
+  flex-basis: 100%;
 }
 
 .unsupported > svg {

@@ -53,6 +53,7 @@ function deliveryOf(sent: number, queued: number) {
 
 function createStubApi() {
   return {
+    getMode: vi.fn<CampaignApi['getMode']>(async () => ({ llm_mode: 'claude' })),
     createCampaign: vi.fn<CampaignApi['createCampaign']>(async () => ({ id: 1, status: 'draft' })),
     generateSegment: vi.fn<CampaignApi['generateSegment']>(async () => segment),
     generateContent: vi.fn<CampaignApi['generateContent']>(async () => content),
@@ -241,6 +242,14 @@ describe('campaign flow', () => {
     expect(step('content').text()).toContain('yazıyor');
   });
 
+  it('keeps the audience on the page while it is generated again', async () => {
+    await submitBrief();
+    api.generateSegment.mockReturnValue(new Promise(() => {}));
+    await click('Kitleyi yeniden öner');
+    expect(step('audience').get('.metrics').isVisible()).toBe(true);
+    expect(step('audience').get('.actions').text()).toContain('öneriyor');
+  });
+
   it('starts a new campaign after delivery', async () => {
     api.getCampaign.mockResolvedValue(
       campaignWith({ status: 'completed', delivery: deliveryOf(100, 0) })
@@ -387,5 +396,28 @@ describe('errors', () => {
     expect(api.getCampaign).toHaveBeenCalledTimes(1);
     await click('Yeni kampanya başlat');
     expect(wrapper.get('textarea').element.value).toBe('kitle');
+  });
+});
+
+describe('model mode', () => {
+  const NOTE = 'Örnek mod: sabit cevap döner, gerçek üretim için anahtar gerekir.';
+
+  it('shows a permanent note in mock mode', async () => {
+    api.getMode.mockResolvedValue({ llm_mode: 'mock' });
+    wrapper = mount(App, { props: { api, apiMode: 'http' } });
+    await flushPromises();
+    expect(wrapper.get('.topbar').text()).toContain(NOTE);
+  });
+
+  it('shows no note in claude mode', async () => {
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Örnek mod');
+  });
+
+  it('shows no note while the mode is unknown', async () => {
+    api.getMode.mockRejectedValue(new TransportError('network'));
+    wrapper = mount(App, { props: { api, apiMode: 'http' } });
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Örnek mod');
   });
 });

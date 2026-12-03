@@ -81,6 +81,16 @@ describe('HTTP API', () => {
     }
   );
 
+  it('reads the mode and reports an unknown one as an unexpected response', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { llm_mode: 'mock' }));
+    await expect(createHttpApi().getMode()).resolves.toEqual({ llm_mode: 'mock' });
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/mode');
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { llm_mode: 'other' }));
+    await expect(createHttpApi().getMode()).rejects.toEqual(
+      new TransportError('unexpected_response')
+    );
+  });
+
   it.each([
     ['null', 'getCampaign', null],
     ['an empty object', 'generateSegment', {}],

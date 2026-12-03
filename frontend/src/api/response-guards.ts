@@ -7,6 +7,7 @@ import type {
   CampaignStatus,
   ContentResponse,
   CreateCampaignResponse,
+  ModeResponse,
   SegmentResponse,
 } from './contract';
 
@@ -71,6 +72,10 @@ function isChannelDelivery(value: unknown) {
 
 function isDelivery(value: unknown) {
   return isObject(value) && isChannelDelivery(value.sms) && isChannelDelivery(value.email);
+}
+
+export function isModeResponse(value: unknown): value is ModeResponse {
+  return isObject(value) && (value.llm_mode === 'mock' || value.llm_mode === 'claude');
 }
 
 export function isCreateCampaignResponse(value: unknown): value is CreateCampaignResponse {

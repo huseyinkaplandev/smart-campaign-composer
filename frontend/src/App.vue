@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useEventListener, useMediaQuery } from '@vueuse/core';
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import type { ApiMode } from './api';
 import type { CampaignApi, CampaignStatus } from './api/contract';
@@ -31,6 +31,14 @@ const { campaign, pendingAction, failure, ...actions } = useCampaign(props.api);
 
 const draftBrief = ref('');
 const isEditingBrief = ref(true);
+
+const isMockModel = ref(false);
+
+// Without an answer the note stays hidden: it must never claim a mode.
+onMounted(async () => {
+  const mode = await props.api.getMode().catch(() => null);
+  isMockModel.value = mode?.llm_mode === 'mock';
+});
 
 const isBusy = computed(() => pendingAction.value !== null);
 
@@ -330,7 +338,12 @@ function resolveFailure(resolution: FailureResolution) {
       >
         <AppIcon name="list" size="md" />
       </Button>
-      <h1>Smart Campaign Composer</h1>
+      <div class="title">
+        <h1>Smart Campaign Composer</h1>
+        <p v-if="isMockModel" class="mock-note" role="note">
+          Örnek mod: sabit cevap döner, gerçek üretim için anahtar gerekir.
+        </p>
+      </div>
       <InfoHint
         v-if="props.apiMode === 'mock'"
         class="mode"
@@ -361,6 +374,7 @@ function resolveFailure(resolution: FailureResolution) {
             :is-editing="isEditingBrief"
             :can-edit="isBeforeApproval"
             :is-busy="isBusy"
+            :progress-text="progressStep === 'brief' ? progressText : null"
             @submit="submitBrief"
             @edit="editBrief"
             :error-id="shownFailure?.step === 'brief' ? 'brief-error' : null"
@@ -372,7 +386,7 @@ function resolveFailure(resolution: FailureResolution) {
               :campaign="shownCampaign"
               :can-regenerate="isBeforeApproval"
               :is-busy="isBusy"
-              :is-generating="progressStep === 'audience'"
+              :progress-text="progressStep === 'audience' ? progressText : null"
               @generate="actions.generateSegment"
             />
             <ContentStep
@@ -380,13 +394,14 @@ function resolveFailure(resolution: FailureResolution) {
               :content="shownCampaign.content"
               :can-generate="isBeforeApproval"
               :is-busy="isBusy"
-              :is-generating="progressStep === 'content'"
+              :progress-text="progressStep === 'content' ? progressText : null"
               @generate="actions.generateContent"
             />
             <ApprovalStep
               v-else-if="step.name === 'approval'"
               :campaign="shownCampaign"
               :is-busy="isBusy"
+              :progress-text="progressStep === 'approval' ? progressText : null"
               @approve="actions.approve"
             />
             <DeliveryStep
@@ -396,10 +411,6 @@ function resolveFailure(resolution: FailureResolution) {
               @restart="startNewCampaign('')"
             />
           </template>
-          <p v-if="progressStep === step.name" class="working">
-            <AppIcon class="spinner" name="circle-notch" size="md" />
-            {{ progressText }}
-          </p>
           <ErrorNotice
             v-if="shownFailure !== null && shownFailure.step === step.name"
             :id="`${step.name}-error`"
@@ -487,6 +498,25 @@ h1 {
   letter-spacing: -0.01em;
 }
 
+.title {
+  display: flex;
+  flex: 1;
+  gap: 4px 16px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.mock-note {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--panel-warning-surface);
+  color: var(--panel-warning);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
 .mode {
   margin-left: auto;
 }
@@ -524,17 +554,6 @@ h1 {
   top: calc(var(--panel-header-height) + 32px);
 }
 
-.working {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  font-weight: 600;
-}
-
-.working svg {
-  color: var(--brand-action);
-}
-
 @media (max-width: 1279px) {
   .content {
     grid-template-columns: minmax(0, 1fr);
@@ -563,6 +582,18 @@ h1 {
 
   .topbar {
     padding-left: max(12px, env(safe-area-inset-left));
+  }
+
+  .title {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .mock-note {
+    padding: 0;
+    background: none;
+    font-size: 0.75rem;
+    text-wrap: balance;
   }
 
   .content {

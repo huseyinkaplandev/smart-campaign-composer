@@ -110,7 +110,14 @@ export type ApiErrorBody =
 export const BRIEF_MAX_CHARACTERS = 2000;
 export const POLL_INTERVAL_MS = 2000;
 
+export type LlmMode = 'mock' | 'claude';
+
+export interface ModeResponse {
+  llm_mode: LlmMode;
+}
+
 export interface CampaignApi {
+  getMode(): Promise<ModeResponse>;
   createCampaign(brief: string): Promise<CreateCampaignResponse>;
   generateSegment(campaignId: number): Promise<SegmentResponse>;
   generateContent(campaignId: number): Promise<ContentResponse>;

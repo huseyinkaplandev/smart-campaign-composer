@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"smart-campaign-composer/backend/internal/llm"
 )
@@ -60,8 +62,26 @@ var responses = map[Scenario]llm.Response{
 	},
 }
 
+// contentVariants are the answers ScenarioValid rotates through, so that
+// generating again changes the text.
+var contentVariants = []string{
+	contentAnswer(sampleSMS, sampleSubject, sampleBody),
+	contentAnswer(
+		"{{first_name}}, seçtiğiniz ürünler hâlâ sepetinizde. Kaldığınız yerden devam edebilirsiniz.",
+		"Sepetiniz hazır, {{first_name}}",
+		`Merhaba {{first_name}},\n\nSeçtiğiniz ürünleri sepetinizde sakladık.`+
+			` Kaldığınız yerden devam edip siparişinizi birkaç adımda verebilirsiniz.\n\nSevgiler.`,
+	),
+	contentAnswer(
+		"Sepetinizi unutmadık {{first_name}}. Beğendiğiniz ürünlere yeniden bakmak ister misiniz?",
+		"Beğendiğiniz ürünler burada, {{first_name}}",
+		`Merhaba {{first_name}},\n\nGeçtiğimiz günlerde sepetinize ürün eklemiştiniz.`+
+			` Yeniden göz atmak isterseniz sepetiniz sizi bekliyor.\n\nGörüşmek üzere.`,
+	),
+}
+
 var contentResponses = map[Scenario]llm.Response{
-	ScenarioValid:     {Text: contentAnswer(sampleSMS, sampleSubject, sampleBody), StopReason: llm.StopEndTurn},
+	ScenarioValid:     {Text: contentVariants[0], StopReason: llm.StopEndTurn},
 	ScenarioMalformed: {Text: `{"sms":{"body":`, StopReason: llm.StopEndTurn},
 	ScenarioRefusal:   {StopReason: llm.StopRefusal},
 	ScenarioMaxTokens: {Text: `{"sms":{"body":"Merh`, StopReason: llm.StopMaxTokens},
@@ -124,12 +144,26 @@ func ScenarioFromContext(ctx context.Context) (Scenario, bool) {
 
 // Client plays one scenario per call.
 type Client struct {
-	scenario Scenario
+	scenario     Scenario
+	delay        time.Duration
+	contentCalls atomic.Uint64
+}
+
+// Option changes how a Client answers.
+type Option func(*Client)
+
+// WithDelay makes every call wait before it answers.
+func WithDelay(delay time.Duration) Option {
+	return func(client *Client) { client.delay = delay }
 }
 
 // New returns a client that plays scenario unless the context overrides it.
-func New(scenario Scenario) *Client {
-	return &Client{scenario: scenario}
+func New(scenario Scenario, options ...Option) *Client {
+	client := &Client{scenario: scenario}
+	for _, option := range options {
+		option(client)
+	}
+	return client
 }
 
 // Complete implements llm.Client.
@@ -144,16 +178,38 @@ func (c *Client) Complete(ctx context.Context, request llm.Request) (llm.Respons
 	if !known(scenario) {
 		return llm.Response{}, ErrUnknownScenario
 	}
+	if err := c.wait(ctx); err != nil {
+		return llm.Response{}, err
+	}
+	isContent := request.Purpose == llm.PurposeContent
 	answers := responses
-	if request.Purpose == llm.PurposeContent {
+	if isContent {
 		answers = contentResponses
 	}
 	response, own := answers[scenario]
 	if !own {
 		response = answers[ScenarioValid]
 	}
+	if isContent && (!own || scenario == ScenarioValid) {
+		call := c.contentCalls.Add(1) - 1
+		response.Text = contentVariants[call%uint64(len(contentVariants))]
+	}
 	response.Model = request.Model
 	return response, nil
+}
+
+func (c *Client) wait(ctx context.Context) error {
+	if c.delay <= 0 {
+		return nil
+	}
+	timer := time.NewTimer(c.delay)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // ScriptedResponse is one scripted answer: Err is returned when it is not nil.

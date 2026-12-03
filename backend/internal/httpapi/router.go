@@ -17,7 +17,8 @@ type Dependencies struct {
 	Pool            *pgxpool.Pool
 	Segmenter       Segmenter
 	Composer        Composer
-	// LLMMode decides whether the mock scenario header is read.
+	// LLMMode is reported to the UI and decides whether the mock scenario header
+	// is read.
 	LLMMode llm.Mode
 	Logger  *slog.Logger
 }
@@ -37,6 +38,7 @@ func NewRouter(dependencies Dependencies) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealth)
 	mux.Handle("GET /readyz", newReadinessHandler(dependencies.ReadinessChecks, readinessTimeout, dependencies.Logger))
+	mux.Handle("GET /api/mode", newModeHandler(dependencies.LLMMode))
 	mux.Handle("POST /api/segments/count", newSegmentCountHandler(dependencies.Pool, dependencies.Logger))
 	mux.Handle("POST /api/campaigns", newCampaignCreateHandler(dependencies.Pool, dependencies.Logger))
 	mux.Handle("GET /api/campaigns/{id}", newCampaignGetHandler(dependencies.Pool, dependencies.Logger))

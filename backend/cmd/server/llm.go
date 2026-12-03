@@ -25,11 +25,13 @@ const (
 	defaultTimeout            = 12 * time.Second
 	defaultMaxRetries         = 1
 	maxMaxRetries             = 10
+	maxMockDelay              = 10 * time.Second
 )
 
 type llmConfig struct {
 	Mode         llm.Mode
 	MockScenario mock.Scenario
+	MockDelay    time.Duration
 	APIKey       claude.APIKey
 	SegmentModel string
 	ContentModel string
@@ -55,7 +57,7 @@ func newLLMClient(config llmConfig, logger *slog.Logger) llm.Client {
 	if config.Mode == llm.ModeClaude {
 		return claude.New(config.claudeConfig(), logger)
 	}
-	return mock.New(config.MockScenario)
+	return mock.New(config.MockScenario, mock.WithDelay(config.MockDelay))
 }
 
 // loadLLMConfig reads the LLM_* variables through getenv.
@@ -89,6 +91,13 @@ func loadLLMConfig(getenv func(string) string) (llmConfig, error) {
 			return llmConfig{}, fmt.Errorf("LLM_MOCK_SCENARIO: %w", err)
 		}
 		config.MockScenario = scenario
+	}
+	if text := getenv("LLM_MOCK_DELAY"); text != "" {
+		delay, err := time.ParseDuration(text)
+		if err != nil || delay < 0 || delay > maxMockDelay {
+			return llmConfig{}, fmt.Errorf("LLM_MOCK_DELAY must be a duration from 0s to %s", maxMockDelay)
+		}
+		config.MockDelay = delay
 	}
 	if model := getenv("LLM_SEGMENT_MODEL"); model != "" {
 		config.SegmentModel = model

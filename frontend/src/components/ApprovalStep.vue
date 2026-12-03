@@ -6,8 +6,9 @@ import { formatNumber } from '../format';
 import AppIcon from './AppIcon.vue';
 import InfoHint from './InfoHint.vue';
 import StatusIcon from './StatusIcon.vue';
+import StepProgress from './StepProgress.vue';
 
-const props = defineProps<{ campaign: Campaign; isBusy: boolean }>();
+const props = defineProps<{ campaign: Campaign; isBusy: boolean; progressText: string | null }>();
 const emit = defineEmits<{ approve: [] }>();
 
 const isApproved = computed(() => props.campaign.status !== 'content_ready');
@@ -33,6 +34,7 @@ const isApproved = computed(() => props.campaign.status !== 'content_ready');
         <AppIcon name="paper-plane-tilt" />
         Onayla ve gönder
       </Button>
+      <StepProgress v-if="props.progressText !== null" :text="props.progressText" />
     </div>
   </template>
 </template>

@@ -48,6 +48,7 @@ function deferred<Value>() {
 
 function createStubApi() {
   return {
+    getMode: vi.fn<CampaignApi['getMode']>(async () => ({ llm_mode: 'claude' })),
     createCampaign: vi.fn<CampaignApi['createCampaign']>(async () => ({ id: 1, status: 'draft' })),
     generateSegment: vi.fn<CampaignApi['generateSegment']>(async () => segment),
     generateContent: vi.fn<CampaignApi['generateContent']>(async () => content),

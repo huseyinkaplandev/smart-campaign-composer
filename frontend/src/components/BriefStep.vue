@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { BRIEF_MAX_CHARACTERS } from '../api/contract';
 import AppIcon from './AppIcon.vue';
+import StepProgress from './StepProgress.vue';
 
 const brief = defineModel<string>({ required: true });
 
@@ -11,6 +12,7 @@ const props = defineProps<{
   isEditing: boolean;
   canEdit: boolean;
   isBusy: boolean;
+  progressText: string | null;
   errorId: string | null;
 }>();
 
@@ -55,6 +57,7 @@ const isOverLimit = computed(() => characterCount.value > BRIEF_MAX_CHARACTERS);
       >
         Vazgeç
       </Button>
+      <StepProgress v-if="props.progressText !== null" :text="props.progressText" />
     </div>
   </form>
   <template v-else>

@@ -88,6 +88,7 @@ draft ──segment──▶ audience_ready ──content──▶ content_ready
      - 504 `timeout`; modelin kendi zaman aşımı yanıtı (504, 408 ya da `timeout_error`) dahil
      - 500 `internal_error`
    - Handler süresi 60 saniye. `LLM_MODE=mock` iken `X-LLM-Mock-Scenario` header'ı o isteğin mock senaryosunu seçer; claude modda header okunmaz.
+   - Mock cevap `LLM_MOCK_DELAY` kadar bekler (compose'da 1s, testlerde ve smoke'ta 0). Geçerli içerik üç hazır varyant arasında döner, segment cevabı sabittir. `GET /api/mode` → 200 `{llm_mode}`; arayüz mock modda kalıcı not gösterir (DECISIONS #77).
    - Çağrı ve repair birlikte 50 saniyelik tek bir bütçeyi paylaşır; süre dolarsa 504 `timeout` (DECISIONS #58). Repair'de de önce `stop_reason`'a bakılır; repair çıktısı da geçersizse 422 `segment_invalid`, hata listesi son çıktınındır. `llm_calls` satırı yazılamazsa 500.
    - Sayım tek başına da çağrılabilir (D2): `POST /api/segments/count`, gövde kural JSON'u. Yanıtlar: 200 `{matched, sms_eligible, email_eligible}`, 422 `{errors: [{path, code, message}]}`, 413 (gövde 16 KiB üstü), 504 (statement timeout ya da istek iptali), 500 (diğer DB hataları, detay yalnız log'da).
 3. **İçerik.** `POST /api/campaigns/:id/content`
