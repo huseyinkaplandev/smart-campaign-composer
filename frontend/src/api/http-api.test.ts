@@ -130,6 +130,14 @@ describe('HTTP API', () => {
     );
   });
 
+  it('reports a body the proxy rejects as an invalid body', async () => {
+    fetchMock.mockResolvedValue(new Response('<html>', { status: 413 }));
+    const error = await createHttpApi()
+      .createCampaign('kitle')
+      .catch((reason: unknown) => reason);
+    expect(error).toMatchObject({ status: 413, body: { error: 'invalid_body' } });
+  });
+
   it('reports a connection failure', async () => {
     fetchMock.mockRejectedValue(new TypeError('failed to fetch'));
     await expect(createHttpApi().getCampaign(5)).rejects.toEqual(new TransportError('network'));

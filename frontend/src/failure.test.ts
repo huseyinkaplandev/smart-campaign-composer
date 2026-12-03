@@ -64,6 +64,18 @@ describe('describeFailure', () => {
     }
   );
 
+  it.each([502, 504])('shows a timeout as a timeout with status %i', (status) => {
+    const failure = describeFailure(new ApiError(status, { error: 'timeout' }));
+    expect(failure.title).toContain('zaman aşımına uğradı');
+    expect(failure).toMatchObject({ resolution: 'retry', isOutcomeUnknown: true });
+  });
+
+  it('asks for a shorter brief when the body is not accepted', () => {
+    const failure = describeFailure(new ApiError(400, { error: 'invalid_body' }));
+    expect(failure.message).toContain('çok büyük');
+    expect(failure.message).toContain('kısaltıp');
+  });
+
   it('does not hide programming errors', () => {
     expect(() => describeFailure(new RangeError('bug'))).toThrow('bug');
   });

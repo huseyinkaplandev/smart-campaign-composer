@@ -159,6 +159,20 @@ describe('campaign flow', () => {
     expect(step('content').text()).toContain('Yeni metin');
   });
 
+  it('previews the placeholders with an example and counts the template', async () => {
+    api.generateContent.mockResolvedValue({
+      ...content,
+      sms: { body: 'Merhaba {{first_name}}' },
+    });
+    await reachContent();
+    const text = step('content').text();
+    expect(text).toContain('Merhaba Ayşe');
+    expect(text).not.toContain('{{');
+    expect(text).toContain('Şablon: 22 karakter');
+    expect(step('content').text()).toContain('Karakter sayısı hakkında');
+    expect(step('content').text()).toContain('örnek bilgiler');
+  });
+
   it('drops the content when the audience is proposed again', async () => {
     await reachContent();
     await click('Kitleyi yeniden öner');

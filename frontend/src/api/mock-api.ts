@@ -70,12 +70,12 @@ const SAMPLE_RULE: SegmentRule = {
 
 const SAMPLE_CONTENT: CampaignContent = {
   sms: {
-    body: 'Merhaba, sepetinizdeki ürünler sizi bekliyor. Bu haftaya özel ücretsiz kargo ile tamamlayın.',
+    body: 'Merhaba {{first_name}}, sepetinizdeki ürünler sizi bekliyor. Bu haftaya özel ücretsiz kargo ile tamamlayın.',
   },
   email: {
-    subject: 'Sepetinizdeki ürünler sizi bekliyor',
+    subject: '{{first_name}}, sepetinizdeki ürünler sizi bekliyor',
     preheader: 'Bu haftaya özel ücretsiz kargo',
-    body: 'Merhaba,\n\nSepetinize eklediğiniz ürünler hâlâ sizi bekliyor. Alışverişinizi bu hafta tamamlayın, kargo bizden olsun.\n\nİyi alışverişler',
+    body: 'Merhaba {{first_name}},\n\nSepetinize eklediğiniz ürünler hâlâ sizi bekliyor. Alışverişinizi bu hafta tamamlayın, kargo bizden olsun.\n\nİyi alışverişler',
   },
 };
 

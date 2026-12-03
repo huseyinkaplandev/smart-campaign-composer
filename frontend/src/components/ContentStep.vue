@@ -3,9 +3,11 @@ import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { CampaignContent } from '../api/contract';
+import { previewContent } from '../content-preview';
 import { describeSms } from '../sms-info';
 import AppIcon from './AppIcon.vue';
 import EmptyState from './EmptyState.vue';
+import InfoHint from './InfoHint.vue';
 import StepSkeleton from './StepSkeleton.vue';
 
 const props = defineProps<{
@@ -18,38 +20,56 @@ const props = defineProps<{
 const emit = defineEmits<{ generate: [] }>();
 
 const smsInfo = computed(() => (props.content === null ? null : describeSms(props.content.sms.body)));
+const preview = computed(() => (props.content === null ? null : previewContent(props.content)));
 </script>
 
 <template>
-  <div v-if="props.content !== null" class="previews">
+  <div v-if="preview !== null" class="previews">
     <article class="preview">
-      <h3>
+      <div class="preview__title">
         <AppIcon name="chat-text" size="md" />
-        SMS
-      </h3>
+        <h3>SMS</h3>
+        <InfoHint
+          v-if="preview.sms.hint !== null"
+          label="SMS önizlemesindeki örnek bilgiler"
+          :text="preview.sms.hint"
+        />
+      </div>
       <div class="phone">
         <span class="phone__speaker" aria-hidden="true" />
-        <p class="phone__bubble text">{{ props.content.sms.body }}</p>
+        <p class="phone__bubble text">{{ preview.sms.body }}</p>
       </div>
-      <Badge v-if="smsInfo !== null" variant="secondary" class="preview__info">
-        Şablon: {{ smsInfo.characters }} karakter, {{ smsInfo.encoding }}, {{ smsInfo.segments }} SMS
-      </Badge>
+      <div v-if="smsInfo !== null" class="preview__count">
+        <Badge variant="secondary" class="preview__info">
+          Şablon: {{ smsInfo.characters }} karakter, {{ smsInfo.encoding }},
+          {{ smsInfo.segments }} SMS
+        </Badge>
+        <InfoHint
+          label="Karakter sayısı hakkında"
+          text="Sayı şablona göredir, en uzun ada göre değil. Kanal sınırı onayda her alıcı için denetlenir."
+        />
+      </div>
     </article>
     <article class="preview">
-      <h3>
+      <div class="preview__title">
         <AppIcon name="envelope-simple" size="md" />
-        Email
-      </h3>
+        <h3>Email</h3>
+        <InfoHint
+          v-if="preview.email.hint !== null"
+          label="Email önizlemesindeki örnek bilgiler"
+          :text="preview.email.hint"
+        />
+      </div>
       <dl class="mail">
         <div class="mail__row">
           <dt class="sr-only">Konu</dt>
-          <dd class="mail__subject">{{ props.content.email.subject }}</dd>
+          <dd class="mail__subject">{{ preview.email.subject }}</dd>
           <dt class="sr-only">Ön başlık</dt>
-          <dd class="mail__preheader">{{ props.content.email.preheader }}</dd>
+          <dd class="mail__preheader">{{ preview.email.preheader }}</dd>
         </div>
         <div class="mail__open">
           <dt class="sr-only">Gövde</dt>
-          <dd class="text">{{ props.content.email.body }}</dd>
+          <dd class="text">{{ preview.email.body }}</dd>
         </div>
       </dl>
     </article>
@@ -86,13 +106,14 @@ const smsInfo = computed(() => (props.content === null ? null : describeSms(prop
   min-width: 0;
 }
 
-h3 {
+.preview__title,
+.preview__count {
   display: flex;
   gap: 8px;
   align-items: center;
 }
 
-h3 svg {
+.preview__title > svg {
   color: var(--brand-muted);
 }
 
@@ -126,7 +147,7 @@ h3 svg {
 }
 
 .preview__info {
-  justify-self: start;
+  flex-shrink: 1;
   height: auto;
   padding: 4px 12px;
   font-size: 0.8125rem;

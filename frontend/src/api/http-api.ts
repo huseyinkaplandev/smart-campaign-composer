@@ -28,6 +28,10 @@ async function request<Result>(
         body: JSON.stringify(body),
       }),
     });
+    // The proxy rejects a very large body itself, with an HTML page.
+    if (response.status === 413) {
+      throw new ApiError(response.status, { error: 'invalid_body' });
+    }
     const text = await response.text();
     const parsed = parseJson(text);
     if (response.ok && isResult(parsed)) {

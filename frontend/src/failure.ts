@@ -36,7 +36,11 @@ const SERVER_TITLE = 'Sunucu yanıt veremedi, tekrar deneyin';
 function describeBody(body: ApiErrorBody): FailureText {
   switch (body.error) {
     case 'invalid_body':
-      return { kind: 'input', message: 'İstek sunucu tarafından okunamadı.', resolution: 'none' };
+      return {
+        kind: 'input',
+        message: 'Sunucu isteği okuyamadı ya da istek çok büyük. Brief\'i kısaltıp yeniden gönderin.',
+        resolution: 'none',
+      };
     case 'brief_empty':
       return { kind: 'input', message: 'Brief boş olamaz.', resolution: 'none' };
     case 'brief_too_long':
@@ -89,9 +93,14 @@ function describeBody(body: ApiErrorBody): FailureText {
     case 'llm_max_tokens':
       return { kind: 'model', message: 'Modelin yanıtı yarım kaldı.', resolution: 'retry' };
     case 'llm_unavailable':
-      return { kind: 'model', message: 'Modele şu an ulaşılamıyor.', resolution: 'retry' };
+      return { kind: 'model', message: 'Modelden yanıt alınamadı.', resolution: 'retry' };
     case 'timeout':
-      return { kind: 'model', message: 'İşlem zaman aşımına uğradı.', resolution: 'retry' };
+      return {
+        kind: 'model',
+        title: 'İşlem zaman aşımına uğradı, tekrar deneyin',
+        message: 'Yanıt ayrılan sürede hazırlanamadı.',
+        resolution: 'retry',
+      };
     case 'campaign_status_conflict':
       return {
         kind: 'conflict',
@@ -121,7 +130,7 @@ function unexpectedResponse(): FailureText {
   return {
     kind: 'model',
     title: SERVER_TITLE,
-    message: 'Sunucudan beklenmeyen bir yanıt geldi.',
+    message: 'Sunucudan zamanında ya da beklenen biçimde yanıt gelmedi.',
     resolution: 'retry',
   };
 }

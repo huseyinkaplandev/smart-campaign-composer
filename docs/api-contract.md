@@ -4,7 +4,7 @@ Frontend ve backend bu dosyaya göre yazılır. Frontend tipleri `frontend/src/a
 
 ```
 All error bodies: {"error":"<code>"} plus the extra fields named below.
-Any endpoint: 400 invalid_body, 404 campaign_not_found, 500 internal_error.
+Any endpoint: 400 invalid_body (unreadable or too large; POST /api/campaigns takes 64 KiB), 404 campaign_not_found, 500 internal_error.
 
 Status values: draft, audience_ready, content_ready, sending, completed, failed.
 
@@ -19,12 +19,13 @@ POST /api/campaigns/{id}/segment
   422 {"error":"brief_needs_criteria", "reason":"too_vague"|"everyone", "unsupported_criteria": string[]}
   409 campaign_status_conflict
   502 llm_refusal | llm_max_tokens | llm_unavailable
-  504 timeout
+  502 or 504 timeout (clients read the code, not the status)
 
 POST /api/campaigns/{id}/content
   allowed in audience_ready, content_ready (regenerates)
   200 {"campaign_id", "status": "content_ready", "sms": {"body": string}, "email": {"subject": string, "preheader": string, "body": string}}
   422 {"error":"content_invalid", "errors":[{"path","code","message"}]}; status does not change
+  texts are templates: {{first_name}}, {{last_name}}, {{city}}; the backend fills them per recipient
   409 campaign_status_conflict; 502 and 504 as above
 
 POST /api/campaigns/{id}/approve
@@ -52,3 +53,6 @@ Sözleşmenin ilk metni şu konularda boş ya da kararlarla çelişkiliydi; ekle
 - `audience_empty`: iki kanalda da uygun alıcı yok.
 - `email.preheader` (DECISIONS #13).
 - `failed` durumunun tanımı ve `delivery` sayılarının toplamı.
+- `timeout`: 502 ya da 504 ile gelebilir, arayüz yalnız koda bakar. `main` dalındaki handler'lar (`6780695`) hâlâ 504 dönüyor.
+- `invalid_body`: gövde sınırı (DECISIONS #66). Proxy'nin kendi 413 yanıtı da arayüzde bu hata olarak gösterilir.
+- İçerik şablondur (DECISIONS #12): arayüz yer tutucuları örnek bir alıcıyla gösterir, karakteri şablondan sayar. Backend ise sınırı fallback değerleriyle doldurulmuş metne uygular.
