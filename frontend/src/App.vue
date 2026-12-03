@@ -389,16 +389,14 @@ function resolveFailure(resolution: FailureResolution) {
       >
         <AppIcon name="list" size="md" />
       </Button>
-      <span class="mark"><AppIcon name="paper-plane-tilt" size="md" /></span>
-      <InfoHint
-        label="Nasıl çalışır?"
-        text="Claude önerir, kurallar denetler, siz onaylarsınız."
-      />
-      <div class="title">
-        <h1>Smart Campaign Composer</h1>
-        <p v-if="isMockModel" class="mock-note" role="note">
-          Örnek mod: sabit cevap döner, gerçek üretim için anahtar gerekir.
-        </p>
+      <div class="brand">
+        <span class="mark"><AppIcon name="paper-plane-tilt" size="md" /></span>
+        <div class="title">
+          <h1>Smart Campaign Composer</h1>
+          <p v-if="isMockModel" class="mock-note" role="note">
+            Örnek mod: sabit cevap döner, gerçek üretim için anahtar gerekir.
+          </p>
+        </div>
       </div>
       <InfoHint
         v-if="props.apiMode === 'mock'"
@@ -563,6 +561,14 @@ h1 {
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.01em;
+}
+
+.brand {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
 }
 
 .title {
