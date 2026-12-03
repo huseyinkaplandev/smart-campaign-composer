@@ -26,4 +26,8 @@
 | [2026-12-03-d9941d9e.md](2026-12-03-d9941d9e.md) | smart-campaign-composer | 2026-12-03 03:50 | Onay ve gönderim kuyruğu | 2 | 108 |
 | [2026-12-03-9940d1e7.md](2026-12-03-9940d1e7.md) | smart-campaign-composer | 2026-12-03 05:04 | Arayüz birleştir ve uçtan uca dene | 3 | 153 |
 | [2026-12-03-874bd361.md](2026-12-03-874bd361.md) | smart-campaign-composer | 2026-12-03 11:23 | Teslim paketi hazırlığı | 1 | 46 |
-| [2026-12-03-386dc8e8.md](2026-12-03-386dc8e8.md) | smart-campaign-composer | 2026-12-03 11:41 | Arayüz geri bildirimi düzeltmeleri | 8 | 230 |
+| [2026-12-03-386dc8e8.md](2026-12-03-386dc8e8.md) | smart-campaign-composer | 2026-12-03 11:41 | Arayüz geri bildirimi düzeltmeleri | 9 | 241 |
+
+Elle eklenen kayıtlar:
+
+- [codex-review.md](codex-review.md): İkinci model incelemesi (Codex), prompt ve cevap

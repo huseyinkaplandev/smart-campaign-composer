@@ -122,7 +122,7 @@ Panelin görünüşü Insider One'ın herkese açık sitesinden okunan değerler
 - Kimlik doğrulama yok, tek kullanıcı varsayılır (#20). Onaylanan gönderim iptal edilemez ya da duraklatılamaz (#17); onaydan sonra geri çekilen izin kuyruktaki mesajı durdurmaz (#69).
 - Worker at-least-once'tır; çift gönderimi provider'ın `Idempotency-Key` kontrolü engeller (#70). Mock provider anahtarları bellekte tutar ve restart'ta unutur, 429 üretmez (#72).
 - Hız sınırı süreç içidir; birden fazla `api` replikası limiti süreç başına uygular (#15, #22).
-- İkinci modelin (Codex) incelemesinden kalanlar (#78):
+- [İkinci modelin (Codex) incelemesinden](ai-sessions/codex-review.md) kalanlar (#78):
   - Onay, ekranda görülen kural sürümüne bağlı değildir; `approve` o anda veritabanında duran kuralı ve içeriği onaylar.
   - Sağlayıcı istemcisi yalnız 200'ü başarı sayar; başka bir 2xx geçici hata gibi yeniden denenir.
   - Mock sağlayıcı, daha önce kabul ettiği bir anahtarda da rastgele hata dönebilir.
