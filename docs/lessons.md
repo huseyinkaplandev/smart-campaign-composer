@@ -43,6 +43,7 @@ Dilimlerde yaşanan hatalar. Her satır: ne oldu, neden oldu, şimdi ne yakalıy
 - Canlı denemede `X-LLM-Mock-Scenario` header'ı gitmedi, her istek 200 döndü. Neden: zsh `${4:+-H ...}` ifadesini kelimelere bölmez. Önlem: senaryo header'ı uçtan uca `TestAPIHandlerReadsTheMockScenarioHeaderInMockMode` ile denenir; canlı curl denemesinde durum kodu beklenenle karşılaştırılır. Kural, test edilemez.
 - Log'daki `error_codes` alanına kod yerine hata cümlesi yazılıyordu (`segmentgen: model refused`). Neden: `errorCodes` `err.Error()` döndürüyordu; canlı log okununca görüldü. Önlem: `TestGenerateLogsOnlyCodes` alanları ve kodları birebir bekler; mutasyonla denendi.
 - `unsupported_criteria` öğelerinde görünmez Cf karakterleri (bidi, zero-width, tag) kabul ediliyordu; DSL değerleri aynı karakterleri reddediyor (reviewer, major). Neden: zarf kontrolü kendi karakter kuralını yazdı, `segment`'teki kuralı paylaşmadı. Önlem: `criterionProblem` Cf'yi de reddeder; `TestGenerateRejectsFormatAndLineBreakCharactersInCriteria`.
+- Bu oturumda yeni yazılmış ve geçen `TestSecurityGateDefaultBudgetFitsTheHandler` gerekçesiz silindi, `security-gates.min` ona göre yazıldı (377 yerine 376); commit'ten önce fark edilip geri kondu. Neden: `check-security-gates.sh` yalnız `HEAD`'deki sayıya göre düşüşü yakalar, aynı oturumda eklenip silinen testi göremez. Önlem: sayı, silme sonrası değil ölçülen değere göre yazılır (`go test -json` ile sayılır) ve commit'lenmemiş gate silmek de "testi silme" kuralına girer. Kural, test edilemez.
 
 ## Çalışma düzeni
 

@@ -43,6 +43,12 @@ services:
       <<: *backend-env
       LLM_MODE: ${LLM_MODE:-mock}
       LLM_MOCK_SCENARIO: ${LLM_MOCK_SCENARIO:-valid}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_SEGMENT_MODEL: ${LLM_SEGMENT_MODEL:-}
+      LLM_REPAIR_MODEL: ${LLM_REPAIR_MODEL:-}
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-}
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-}
+      LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-}
     ports:
       - "${API_PORT:-8080}:8080"
     depends_on:

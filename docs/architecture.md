@@ -42,7 +42,7 @@ Kararların gerekçesi `DECISIONS.md`'de; bu dosya sistemin nasıl kurulduğunu 
 Kampanya başına tek satır: `campaign_id` (PK, FK), `sms_body`, `email_subject`, `email_preheader`, `email_body`, `source` (`llm` | `edited`), `updated_at`.
 
 ### `llm_calls`
-Her Claude çağrısı ve her repair denemesi: `campaign_id`, `kind` (`segment` | `content`), `attempt`, `model`, `prompt_version`, `raw_output`, `stop_reason`, `validation_errors` (jsonb), `latency_ms`, `input_tokens`, `output_tokens`, `created_at`.
+Her Claude çağrısı ve her repair denemesi: `campaign_id`, `kind` (`segment` | `content`), `attempt`, `model`, `prompt_version`, `raw_output`, `stop_reason`, `validation_errors` (jsonb), `passed`, `error_kind`, `latency_ms`, `input_tokens`, `output_tokens`, `created_at`. `attempt` 1 ilk çağrı, 2 repair. Transport hatasında `raw_output` ve `stop_reason` boş, `error_kind` doludur. Index `(campaign_id, created_at)`. Satır yazılamazsa cevap kullanılmaz (DECISIONS #61).
 
 ### `messages`
 Onay anındaki snapshot, gönderim kuyruğu ve idempotency kaydı aynı tablodur.
@@ -90,7 +90,7 @@ draft ──segment ok──▶ audience_ready ──content ok──▶ content
      - 504 `timeout`
      - 500 `internal_error`
    - Handler süresi 60 saniye. `LLM_MODE=mock` iken `X-LLM-Mock-Scenario` header'ı o isteğin mock senaryosunu seçer; claude modda header okunmaz.
-   - D3 1b'de repair yok; tek çağrı yapılır (repair Parça 2'de).
+   - Çağrı ve repair birlikte 50 saniyelik tek bir bütçeyi paylaşır; süre dolarsa 504 `timeout` (DECISIONS #58). Repair'de de önce `stop_reason`'a bakılır; repair çıktısı da geçersizse 422 `segment_invalid`, hata listesi son çıktınındır. `llm_calls` satırı yazılamazsa 500.
    - Sayım tek başına da çağrılabilir (D2): `POST /api/segments/count`, gövde kural JSON'u. Yanıtlar: 200 `{matched, sms_eligible, email_eligible}`, 422 `{errors: [{path, code, message}]}`, 413 (gövde 16 KiB üstü), 504 (statement timeout ya da istek iptali), 500 (diğer DB hataları, detay yalnız log'da).
 3. **İçerik.** `POST /api/campaigns/:id/content` (`text/event-stream` yanıt; istemci `fetch` + `ReadableStream` ile okur)
    - Backend Claude stream'ini streaming JSON decoder'dan geçirir ve alan bazlı event'ler yollar: `delta {field, text}`, sonunda `result {content, errors}` ya da `error`.

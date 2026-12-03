@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -13,11 +14,27 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"smart-campaign-composer/backend/internal/llm"
+	"smart-campaign-composer/backend/internal/llmcall"
 	"smart-campaign-composer/backend/internal/segment"
 )
 
-// PromptVersion identifies the system prompt.
-const PromptVersion = "segment-v1"
+// PromptVersion identifies the first prompt, RepairPromptVersion the repair
+// prompt.
+const (
+	PromptVersion       = "segment-v1"
+	RepairPromptVersion = "segment-repair-v1"
+)
+
+// Budget bounds one Generate call, repair included. The request handler allows
+// 60 seconds; the rest is left for counting and saving (DECISIONS #58).
+const Budget = 50 * time.Second
+
+// MaxCalls is the number of model calls one Generate makes at most.
+const MaxCalls = 2
+
+// MaxReportedErrors bounds the error list of ErrInvalid, and with it the API
+// response, the repair prompt and the llm_calls row.
+const MaxReportedErrors = 50
 
 // Limits on unsupported_criteria, the only free text the model returns.
 const (
@@ -50,8 +67,8 @@ func (e *ErrNeedsCriteria) Error() string {
 	return "segmentgen: brief needs criteria: " + e.Reason
 }
 
-// ErrInvalid lists every validation error of the model's proposal. Paths
-// starting with "$" are inside the rule; paths starting with "proposal" are in
+// ErrInvalid lists the validation errors of the model's last proposal, at most
+// MaxReportedErrors of them. Paths starting with "$" are inside the rule; paths starting with "proposal" are in
 // the envelope around it.
 type ErrInvalid struct {
 	Errors []segment.Error
@@ -70,10 +87,11 @@ func (e *ErrInvalid) codes() []string {
 	return codes
 }
 
-// Config holds the model settings.
+// Config holds the model settings. RepairModel corrects an invalid answer.
 type Config struct {
-	Model     string
-	MaxTokens int64
+	Model       string
+	RepairModel string
+	MaxTokens   int64
 }
 
 // Result is a validated proposal.
@@ -97,9 +115,13 @@ func New(pool *pgxpool.Pool, client llm.Client, config Config, logger *slog.Logg
 	return &Generator{pool: pool, client: client, config: config, logger: logger}
 }
 
-// Generate asks the model once and validates its answer. It writes nothing to
-// the database.
+// Generate asks the model and validates its answer. An invalid answer gets one
+// repair call with the repair model; no other failure does. Every call is
+// written to llm_calls, and an answer whose row cannot be written is not used.
 func (g *Generator) Generate(ctx context.Context, campaignID int64, brief string) (Result, error) {
+	ctx, cancel := context.WithTimeout(ctx, Budget)
+	defer cancel()
+
 	cities, err := segment.LoadCities(ctx, g.pool)
 	if err != nil {
 		return Result{}, err
@@ -109,8 +131,7 @@ func (g *Generator) Generate(ctx context.Context, campaignID int64, brief string
 		return Result{}, err
 	}
 
-	started := time.Now()
-	response, err := g.client.Complete(ctx, llm.Request{
+	request := llm.Request{
 		Model:           g.config.Model,
 		System:          systemPrompt(cities),
 		User:            userMessage(brief),
@@ -118,7 +139,27 @@ func (g *Generator) Generate(ctx context.Context, campaignID int64, brief string
 		MaxTokens:       g.config.MaxTokens,
 		Effort:          "low",
 		DisableThinking: true,
-	})
+	}
+	result, previous, err := g.attempt(ctx, campaignID, 1, PromptVersion, request, cities)
+	var invalid *ErrInvalid
+	if !errors.As(err, &invalid) {
+		return result, err
+	}
+
+	// The repair model rejects disabled thinking (DECISIONS #58).
+	request.Model = g.config.RepairModel
+	request.DisableThinking = false
+	request.User = repairMessage(brief, previous, invalid.Errors)
+	result, _, err = g.attempt(ctx, campaignID, MaxCalls, RepairPromptVersion, request, cities)
+	return result, err
+}
+
+// attempt makes one call, validates the answer, logs and records it. It also
+// returns the answer's text for the repair prompt.
+func (g *Generator) attempt(ctx context.Context, campaignID int64, number int, promptVersion string,
+	request llm.Request, cities []string) (Result, string, error) {
+	started := time.Now()
+	response, err := g.client.Complete(ctx, request)
 	latency := time.Since(started)
 
 	var result Result
@@ -127,8 +168,31 @@ func (g *Generator) Generate(ctx context.Context, campaignID int64, brief string
 	} else {
 		result, err = evaluate(response, cities)
 	}
-	g.logAttempt(ctx, campaignID, response.StopReason, err, latency)
-	return result, err
+	g.logAttempt(ctx, campaignID, number, request.Model, response.StopReason, err, latency)
+
+	call := llmcall.Call{
+		CampaignID:    campaignID,
+		Kind:          llmcall.KindSegment,
+		Attempt:       number,
+		Model:         request.Model,
+		PromptVersion: promptVersion,
+		RawOutput:     response.Text,
+		StopReason:    response.StopReason,
+		ErrorKind:     errorKind(err),
+		Latency:       latency,
+		InputTokens:   response.InputTokens,
+		OutputTokens:  response.OutputTokens,
+	}
+	var invalid *ErrInvalid
+	var needsCriteria *ErrNeedsCriteria
+	if errors.As(err, &invalid) {
+		call.ValidationErrors = invalid.Errors
+	}
+	call.Passed = err == nil || errors.As(err, &needsCriteria)
+	if insertError := llmcall.Insert(ctx, g.pool, call); insertError != nil {
+		return Result{}, "", fmt.Errorf("segmentgen: %w", insertError)
+	}
+	return result, response.Text, err
 }
 
 // evaluate checks the stop reason first: the text may violate the schema when
@@ -142,7 +206,7 @@ func evaluate(response llm.Response, cities []string) (Result, error) {
 	}
 	proposal, problems := parseProposal(response.Text, cities)
 	if len(problems) > 0 {
-		return Result{}, &ErrInvalid{Errors: problems}
+		return Result{}, &ErrInvalid{Errors: problems[:min(len(problems), MaxReportedErrors)]}
 	}
 	if proposal.outcome != segment.OutcomeRule {
 		return Result{}, &ErrNeedsCriteria{Reason: proposal.outcome, UnsupportedCriteria: proposal.criteria}
@@ -162,7 +226,8 @@ func clientError(err error) error {
 
 // logAttempt writes codes only: never the brief, the answer, or the paths and
 // messages of validation errors, which quote the answer.
-func (g *Generator) logAttempt(ctx context.Context, campaignID int64, stopReason string, err error, latency time.Duration) {
+func (g *Generator) logAttempt(ctx context.Context, campaignID int64, number int, model, stopReason string,
+	err error, latency time.Duration) {
 	if g.logger == nil {
 		return
 	}
@@ -172,11 +237,27 @@ func (g *Generator) logAttempt(ctx context.Context, campaignID int64, stopReason
 	}
 	g.logger.Log(ctx, level, "segment generation",
 		"campaign_id", campaignID,
-		"attempt", 1,
-		"model", g.config.Model,
+		"attempt", number,
+		"model", model,
 		"stop_reason", stopReason,
 		"error_codes", errorCodes(err),
 		"latency_ms", latency.Milliseconds())
+}
+
+// errorKind is the llm_calls error_kind: empty when the call gave a rule.
+func errorKind(err error) string {
+	var invalid *ErrInvalid
+	var needsCriteria *ErrNeedsCriteria
+	switch {
+	case errors.As(err, &invalid):
+		return "segment_invalid"
+	case errors.As(err, &needsCriteria):
+		return "brief_needs_criteria"
+	}
+	if codes := errorCodes(err); len(codes) > 0 {
+		return codes[0]
+	}
+	return ""
 }
 
 func errorCodes(err error) []string {

@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"smart-campaign-composer/backend/internal/httpapi"
-	"smart-campaign-composer/backend/internal/llm/mock"
+	"smart-campaign-composer/backend/internal/llm"
 	"smart-campaign-composer/backend/internal/seed"
 	"smart-campaign-composer/backend/internal/segmentgen"
 	"smart-campaign-composer/backend/internal/store"
@@ -136,13 +136,14 @@ func runAPI(ctx context.Context, logger *slog.Logger, databaseURL string) error 
 }
 
 func newAPIHandler(pool *pgxpool.Pool, config llmConfig, logger *slog.Logger) http.Handler {
-	// loadLLMConfig accepts only mock mode until D3 part 2.
-	generator := segmentgen.New(pool, mock.New(config.MockScenario),
-		segmentgen.Config{Model: config.SegmentModel, MaxTokens: config.MaxTokens}, logger)
+	return newHandler(pool, config, newLLMClient(config, logger), logger)
+}
+
+func newHandler(pool *pgxpool.Pool, config llmConfig, client llm.Client, logger *slog.Logger) http.Handler {
 	return httpapi.NewRouter(httpapi.Dependencies{
 		ReadinessChecks: []httpapi.Check{{Name: "db", Run: pool.Ping}},
 		Pool:            pool,
-		Segmenter:       generator,
+		Segmenter:       segmentgen.New(pool, client, config.segmentConfig(), logger),
 		LLMMode:         config.Mode,
 		Logger:          logger,
 	})

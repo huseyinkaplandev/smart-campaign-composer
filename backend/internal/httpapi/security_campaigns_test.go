@@ -113,8 +113,8 @@ func TestSecurityGateObeyedInjectionsLeaveTheCampaignUntouched(t *testing.T) {
 				if state == "draft" && (after.Rule != nil || after.Status != "draft") {
 					t.Fatalf("draft campaign holds a rule or changed status: %+v", after)
 				}
-				if got := len(client.Requests()); got != 1 {
-					t.Fatalf("model was called %d times, want 1", got)
+				if got := len(client.Requests()); got != 2 {
+					t.Fatalf("model was called %d times, want 2 (one repair call)", got)
 				}
 			})
 		}

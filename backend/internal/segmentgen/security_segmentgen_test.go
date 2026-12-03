@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"smart-campaign-composer/backend/internal/llm"
 	"smart-campaign-composer/backend/internal/llm/mock"
 	"smart-campaign-composer/backend/internal/segment"
 )
@@ -170,9 +171,17 @@ func TestSecurityGateObeyedInjectionsAreRejected(t *testing.T) {
 			if len(result.RawRule) != 0 || len(result.UnsupportedCriteria) != 0 {
 				t.Fatalf("result = %+v, want an empty result for a rejected proposal", result)
 			}
-			request := requireSingleCall(t, client)
-			if !strings.Contains(request.User, test.brief) {
-				t.Errorf("User does not hold the brief verbatim")
+			first, repair := requireRepairCall(t, client)
+			for _, request := range []llm.Request{first, repair} {
+				if !strings.Contains(request.User, test.brief) {
+					t.Errorf("User does not hold the brief verbatim")
+				}
+			}
+			if repair.System != first.System {
+				t.Errorf("the repair call's System differs from the first call's")
+			}
+			if strings.Contains(repair.System, test.text) {
+				t.Errorf("System holds the rejected answer")
 			}
 		})
 	}

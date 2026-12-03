@@ -91,10 +91,11 @@ Kaynak: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
 - API hataları `errors.As(err, &*anthropic.Error)` ile yakalanır.
 - Timeout için `errors.Is(err, context.DeadlineExceeded)`. Docs bunu teyit etmiyor; httptest ile kanıtlanacak.
 
-**Teyit edilmedi (Parça 2 başında docs-researcher sorulacak ya da derleyiciyle doğrulanacak)**
-- `JSONOutputFormatParam` alanları
-- `OutputConfigEffortLow` adı
-- thinking-disabled için Go tipi
+**Parça 2 başında teyit edildi (docs-researcher ve modül kaynağı, 2026-12-03; v2.17.0)**
+- `JSONOutputFormatParam{Schema}`; `anthropic.OutputConfigEffort("low")`; thinking kapalı: `ThinkingConfigParamUnion{OfDisabled: &ThinkingConfigDisabledParam{}}`.
+- `WithAPIKey` `authorization: Bearer` gönderir. `WithRequestTimeout` deneme başınadır. Backoff 0,5s·2^n, en fazla 8s, en çok %25 eksiltilir. `Retry-After` backoff'un yerine geçer, üst sınırı yoktur; bekleme caller context'i ile kesilir.
+- Caller context'i bitince dönen hata onun `Err()`'idir; son denemenin timeout'u `context.DeadlineExceeded`'dir (testle kanıtlı).
+- `(*anthropic.Error).Error()` URL ve ham gövde taşır; loglanmaz.
 
 ---
 
@@ -367,7 +368,9 @@ Reviewer bir kez koştu: 0 blocker, 1 major. Major (kriterlerde görünmez Cf ka
 
 ---
 
-## Parça 2: gerçek Claude, repair, `llm_calls`
+## Parça 2: gerçek Claude, repair, `llm_calls` — bitti (2026-12-03)
+
+Base: 8b5911276adff16fc9ea87140b87604d2b62acf9
 
 ### 2.0 İlk iş: şema gerçek API'de derleniyor mu
 
@@ -375,6 +378,8 @@ Reviewer bir kez koştu: 0 blocker, 1 major. Major (kriterlerde görünmez Cf ka
 - Kısa bir brief ve küçük `max_tokens` yeterli; amaç şemanın kabul edilmesi.
 - 400 (ör. "Schema is too complex for compilation." ya da desteklenmeyen özellik) gelirse adaptöre geçilmez. Seçenekler kullanıcıya gösterilir (ör. şemada derinlik 2, `Parse` 3 kalır) ve şema 1a'daki drift testiyle birlikte düzeltilir.
 - Sonuç (kabul ya da hata metni) bu dosyaya yazılır.
+
+**Sonuç (2026-12-03): kabul edildi.** 10 seed şehri, 3059 byte şema, `claude-haiku-5-5`, `stop_reason=end_turn`, 3062 input / 59 output token, 2613 ms. Çıktı: `{"outcome":"rule","rule":{"all":[{"attribute":"city","op":"eq","value":"İstanbul"}]},"unsupported_criteria":[]}`. Key okunmadı; çağrı compose üzerinden `api` ortamında yapıldı.
 
 ### 2.1 Hazırlık
 
@@ -385,6 +390,7 @@ Reviewer bir kez koştu: 0 blocker, 1 major. Major (kriterlerde görünmez Cf ka
 
 - Kullandığı seçenekler: `WithAPIKey`, `WithRequestTimeout(LLM_TIMEOUT)`, `WithMaxRetries(LLM_MAX_RETRIES)`, test için `WithBaseURL`.
 - Kendi retry döngüsü yoktur.
+- `WithoutEnvironmentDefaults`: SDK ortamdan hiçbir şey okumaz.
 - Text bloğunu seçer, thinking bloklarını atlar.
 - Hata eşlemesi:
   - `*anthropic.Error` → `ErrUnavailable` (status yalnız log'da)
@@ -394,8 +400,8 @@ Reviewer bir kez koştu: 0 blocker, 1 major. Major (kriterlerde görünmez Cf ka
   - Sonnet: effort low; thinking varsayılan kalır (disabled 400 verir).
 - Fallback açılmaz; refusal hata olarak döner.
 - Config:
-  - `LLM_MODE=claude` desteklenir. Key boşsa mock'a düşer. `LLM_MODE=claude` ama key boşsa başlangıç hatası.
-  - Yeni değişkenler: `LLM_REPAIR_MODEL` (varsayılan `claude-sonnet-5-5`), `LLM_TIMEOUT` (varsayılan 20s), `LLM_MAX_RETRIES` (varsayılan 2).
+  - `LLM_MODE=claude` desteklenir; key boşsa başlangıç hatası, mock'a düşülmez. `LLM_MODE` boşsa mock.
+  - Yeni değişkenler: `LLM_REPAIR_MODEL` (varsayılan `claude-sonnet-5-5`), `LLM_TIMEOUT` (varsayılan 12s; planda 20s idi), `LLM_MAX_RETRIES` (varsayılan 1; planda 2 idi). Neden: 20s ve 2 retry tek çağrıda 61,5s eder, 60s handler'a sığmaz (DECISIONS #58).
 - Compose: `ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}` ve yeni model env'leri yalnız `api` servisine. `check-guards.sh` yeşil kalmalı.
 
 ### 2.3 Repair
@@ -403,17 +409,17 @@ Reviewer bir kez koştu: 0 blocker, 1 major. Major (kriterlerde görünmez Cf ka
 - `segmentgen` 1.4'teki 6. adıma tek bir repair çağrısı ekler. Repair repair modeline gider.
 - User mesajı: brief, önceki çıktı ve hata listesi (`path, code, message`).
 - Repair çağrısında da önce `stop_reason`'a bakılır.
-- Repair de başarısız olursa `ErrInvalidAfterRepair{Errors}` → 422 `segment_invalid`.
+- Repair de başarısız olursa `ErrInvalid{Errors}` (son çıktının hataları) → 422 `segment_invalid`. Ayrı hata tipi yok; kod aynı.
 - `refusal`, `max_tokens` ve `brief_needs_criteria` repair'a girmez.
 
 ### 2.4 `llm_calls` (migration `00003_llm_calls.sql`)
 
-- Kolonlar: architecture.md'dekiler, ek olarak `passed boolean`, `error_kind text`, `cache_read_input_tokens bigint`.
+- Kolonlar: architecture.md'dekiler, ek olarak `passed boolean`, `error_kind text`. Cache token kolonu yok (kullanıcı kararı).
 - FK `campaign_id`, index `(campaign_id, created_at)`.
 - Her deneme bir satır yazar, transport hatası da dahil (o durumda `stop_reason` boş, `error_kind` dolu). Satırlar kind `segment` ve attempt 1/2 taşır.
 - `raw_output` DB'de tutulur, log'a yazılmaz.
 
-### 2.5 Parça 2 testleri (test-writer, önce)
+### 2.5 Parça 2 testleri (ana oturum yazdı; kullanıcı kararı: test-writer ve mutasyon yok)
 
 **`llm/claude`** (httptest)
 - Fixture'lar `testdata/handwritten-*.json`; her dosyada `"_fixture": "handwritten"` alanı var.
@@ -447,6 +453,28 @@ Reviewer bir kez koştu: 0 blocker, 1 major. Major (kriterlerde görünmez Cf ka
 - Adaptörün gönderdiği system alanı farklı brief'lerde byte olarak aynı.
 - API key ve brief adaptör loglarında yok.
 - Claude modda mock senaryo header'ı yok sayılır (1b'deki test gerçek adaptör wiring'i ile de geçer).
+
+### Uygulama notları (Parça 2)
+
+- `max_tokens` 4096 12 saniyede bitmeyebilir; o zaman sonuç `llm_max_tokens` değil `timeout`.
+- `LLM_SEGMENT_MODEL`'e Sonnet verilirse istek 400 alır (thinking disabled) → `llm_unavailable`.
+- Çalışan mock repair'de aynı senaryoyu tekrarlar; repair'in başarılı yolu yalnız `mock.Scripted` ile testte görülür.
+
+### Reviewer (2026-12-03): blocker ve major yok; küçükler açık
+
+- `claude/testdata` elle yazılmış yanıtlardır, kayıt değildir; #28, CLAUDE.md invariant 7 ve plan.md "kayıtlı yanıtlar" der. refusal, `max_tokens` ve thinking gövdeleri gerçek API ile karşılaştırılmadı.
+- `llm_calls` insert'i kendi 2s süresinde dolarsa hata `context.DeadlineExceeded` sarar ve yanıt 500 değil 504 olur (#61 500 der). Yavaş insert testi yok.
+- İstemci kopması (`context.Canceled`) `error_kind`'a `timeout` yazılır; gerçek timeout'tan ayrılmaz.
+- `TestSecurityGateDefaultBudgetFitsTheHandler` `httpapi`'deki süreyi değil, `budget_test.go`'daki `handlerLimit` sabitini kullanır; handler süresi düşerse yalnız `TestSegmentRequestFitsTheHandlerLimit` yakalar.
+- `docs/plan.md` D3 satırı parça kapanmadan güncellenmişti; kapanışla birlikte geçerli oldu.
+
+### Örnek brief, gerçek API (2026-12-03, tek çağrı, SDK retry 0)
+
+Brief: "İstanbul'da son 30 günde sepete ürün ekleyip alışveriş yapmayan kullanıcılara kampanya gönder."
+
+- `claude-haiku-5-5`, `end_turn`, 1948 ms, 3209 input / 108 output token. Doğrulamadan ilk çağrıda geçti; repair çalışmadı. HTTP 200, `audience_ready`.
+- Kural: `city eq İstanbul` ve `add_to_cart occurred 30` ve `purchase not_occurred 30`. Sayılar: 234 eşleşen, 120 SMS, 157 email.
+- **Açık sorun:** bu #4'ün reddedilen alternatifidir. #4'e göre doğru kural `add_to_cart occurred_without_later purchase 30`; aynı veride 286 / 150 / 179. Model 52 kişiyi dışarıda bıraktı (30 gün içinde sepete eklemeden önce alışveriş yapmış olanlar). Validator bunu göremez: kural geçerli, anlamı yanlış. Prompt bu oturumda değiştirilmedi; eval oturumunda ele alınır.
 
 ### 2.6 Parça 2 dokümanları, kararları, reviewer
 

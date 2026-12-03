@@ -340,7 +340,7 @@ func TestGenerateRejectsBrokenEnvelopes(t *testing.T) {
 			if len(result.RawRule) != 0 {
 				t.Fatalf("RawRule = %s, want an empty result on failure", result.RawRule)
 			}
-			requireSingleCall(t, client)
+			requireRepairCall(t, client)
 		})
 	}
 }
@@ -411,7 +411,7 @@ func TestGenerateRejectsFormatAndLineBreakCharactersInCriteria(t *testing.T) {
 			if len(result.RawRule) != 0 || len(result.UnsupportedCriteria) != 0 {
 				t.Fatalf("result = %+v, want an empty result on failure", result)
 			}
-			requireSingleCall(t, client)
+			requireRepairCall(t, client)
 		})
 	}
 }
@@ -461,7 +461,7 @@ func TestGenerateShortensAndQuotesAnUnusualUnknownKey(t *testing.T) {
 			if strings.Contains(errs[0].Path, "\n") {
 				t.Fatalf("path = %q contains a raw newline", errs[0].Path)
 			}
-			requireSingleCall(t, client)
+			requireRepairCall(t, client)
 		})
 	}
 }
@@ -529,7 +529,7 @@ func TestGenerateRejectsOutcomeAndRuleThatContradict(t *testing.T) {
 			if !slices.Equal(got, want) {
 				t.Fatalf("errors = %q, want %q", got, want)
 			}
-			requireSingleCall(t, client)
+			requireRepairCall(t, client)
 		})
 	}
 }
@@ -608,7 +608,7 @@ func TestGenerateReportsParseErrorsOfTheRule(t *testing.T) {
 					t.Errorf("path %q does not start with $", reported.Path)
 				}
 			}
-			requireSingleCall(t, client)
+			requireRepairCall(t, client)
 		})
 	}
 }
@@ -657,7 +657,7 @@ func TestGenerateReportsUnknownCities(t *testing.T) {
 			if !slices.Equal(got, want) {
 				t.Fatalf("errors = %q, want %q", got, want)
 			}
-			requireSingleCall(t, client)
+			requireRepairCall(t, client)
 		})
 	}
 }
@@ -790,30 +790,31 @@ func TestGenerateLogsOnlyCodes(t *testing.T) {
 	validText := proposalText(segment.OutcomeRule, sampleRule, answerMarker)
 	failure := func(err error) mock.ScriptedResponse { return mock.ScriptedResponse{Err: err} }
 
-	// An empty wantStop or wantModel means the attribute must be present as a
-	// JSON string, whatever its value: no response exists to name it.
+	// An empty wantStop means the attribute must be present as a JSON string,
+	// whatever its value: no response exists to name it. wantModels has one
+	// model per expected line.
 	tests := []struct {
-		name      string
-		responses []mock.ScriptedResponse
-		wantLevel string
-		wantCodes string
-		wantStop  string
-		wantModel string
+		name       string
+		responses  []mock.ScriptedResponse
+		wantLevel  string
+		wantCodes  string
+		wantStop   string
+		wantModels []string
 	}{
 		{
 			"valid proposal",
 			[]mock.ScriptedResponse{answer(validText), answer(validText)},
-			"INFO", `[]`, llm.StopEndTurn, modelUnderTest,
+			"INFO", `[]`, llm.StopEndTurn, []string{modelUnderTest},
 		},
 		{
 			"refusal stop reason",
 			[]mock.ScriptedResponse{withStop(answerMarker, llm.StopRefusal), withStop(answerMarker, llm.StopRefusal)},
-			"WARN", `["llm_refusal"]`, llm.StopRefusal, modelUnderTest,
+			"WARN", `["llm_refusal"]`, llm.StopRefusal, []string{modelUnderTest},
 		},
 		{
 			"max tokens stop reason",
 			[]mock.ScriptedResponse{withStop(answerMarker, llm.StopMaxTokens), withStop(answerMarker, llm.StopMaxTokens)},
-			"WARN", `["llm_max_tokens"]`, llm.StopMaxTokens, modelUnderTest,
+			"WARN", `["llm_max_tokens"]`, llm.StopMaxTokens, []string{modelUnderTest},
 		},
 		{
 			"client error wrapping ErrUnavailable",
@@ -821,7 +822,7 @@ func TestGenerateLogsOnlyCodes(t *testing.T) {
 				failure(fmt.Errorf("claude call %s: %w", clientMarker, llm.ErrUnavailable)),
 				failure(fmt.Errorf("claude call %s: %w", clientMarker, llm.ErrUnavailable)),
 			},
-			"WARN", `["llm_unavailable"]`, "", "",
+			"WARN", `["llm_unavailable"]`, "", []string{modelUnderTest},
 		},
 		{
 			"client error wrapping ErrTimeout",
@@ -829,7 +830,7 @@ func TestGenerateLogsOnlyCodes(t *testing.T) {
 				failure(fmt.Errorf("claude call %s: %w", clientMarker, llm.ErrTimeout)),
 				failure(fmt.Errorf("claude call %s: %w", clientMarker, llm.ErrTimeout)),
 			},
-			"WARN", `["timeout"]`, "", "",
+			"WARN", `["timeout"]`, "", []string{modelUnderTest},
 		},
 		{
 			"other client error with text",
@@ -837,12 +838,12 @@ func TestGenerateLogsOnlyCodes(t *testing.T) {
 				failure(errors.New("upstream rejected the request: " + clientMarker)),
 				failure(errors.New("upstream rejected the request: " + clientMarker)),
 			},
-			"WARN", `["llm_client_failed"]`, "", "",
+			"WARN", `["llm_client_failed"]`, "", []string{modelUnderTest},
 		},
 		{
 			"text that is not JSON",
 			[]mock.ScriptedResponse{answer("Here is your rule: " + answerMarker), answer("Here is your rule: " + answerMarker)},
-			"WARN", `["invalid_json"]`, llm.StopEndTurn, modelUnderTest,
+			"WARN", `["invalid_json"]`, llm.StopEndTurn, []string{modelUnderTest, repairModelUnderTest},
 		},
 		{
 			"outcome too_vague",
@@ -850,7 +851,7 @@ func TestGenerateLogsOnlyCodes(t *testing.T) {
 				answer(proposalText(segment.OutcomeTooVague, "", answerMarker)),
 				answer(proposalText(segment.OutcomeTooVague, "", answerMarker)),
 			},
-			"WARN", `["too_vague"]`, llm.StopEndTurn, modelUnderTest,
+			"WARN", `["too_vague"]`, llm.StopEndTurn, []string{modelUnderTest},
 		},
 	}
 	for _, test := range tests {
@@ -864,60 +865,17 @@ func TestGenerateLogsOnlyCodes(t *testing.T) {
 
 			raw := output.String()
 			lines := strings.Split(strings.TrimSpace(raw), "\n")
-			if strings.TrimSpace(raw) == "" || len(lines) != 1 {
-				t.Fatalf("log output has %d lines, want exactly one: %q", len(lines), raw)
+			wantModels := test.wantModels
+			if strings.TrimSpace(raw) == "" || len(lines) != len(wantModels) {
+				t.Fatalf("log output has %d lines, want exactly %d: %q", len(lines), len(wantModels), raw)
 			}
-			var fields map[string]json.RawMessage
-			if err := json.Unmarshal([]byte(lines[0]), &fields); err != nil {
-				t.Fatalf("log line is not JSON: %v; %q", err, lines[0])
-			}
-
-			wantKeys := []string{
-				"time", "level", "msg",
-				"campaign_id", "attempt", "model", "stop_reason", "error_codes", "latency_ms",
-			}
-			gotKeys := make([]string, 0, len(fields))
-			for key := range fields {
-				gotKeys = append(gotKeys, key)
-			}
-			slices.Sort(gotKeys)
-			slices.Sort(wantKeys)
-			if !slices.Equal(gotKeys, wantKeys) {
-				t.Fatalf("log attributes = %q, want exactly %q", gotKeys, wantKeys)
-			}
-
-			exact := map[string]string{
-				"msg":         `"segment generation"`,
-				"level":       `"` + test.wantLevel + `"`,
-				"campaign_id": `42`,
-				"attempt":     `1`,
-				"error_codes": test.wantCodes,
-			}
-			if test.wantStop != "" {
-				exact["stop_reason"] = strconv.Quote(test.wantStop)
-			}
-			if test.wantModel != "" {
-				exact["model"] = strconv.Quote(test.wantModel)
-			}
-			for key, want := range exact {
-				if got := string(fields[key]); got != want {
-					t.Errorf("%s = %s, want %s", key, got, want)
-				}
-			}
-			for _, key := range []string{"stop_reason", "model"} {
-				var value string
-				if err := json.Unmarshal(fields[key], &value); err != nil {
-					t.Errorf("%s = %s, want a JSON string", key, fields[key])
-				}
-			}
-			var latency float64
-			if err := json.Unmarshal(fields["latency_ms"], &latency); err != nil || latency < 0 {
-				t.Errorf("latency_ms = %s, want a non-negative JSON number", fields["latency_ms"])
+			for index, line := range lines {
+				requireLogLine(t, line, index+1, test.wantLevel, test.wantCodes, test.wantStop, wantModels[index])
 			}
 
 			for _, secret := range []string{briefMarker, answerMarker, clientMarker, sampleBrief} {
 				if strings.Contains(raw, secret) {
-					t.Errorf("log line holds %q: %s", secret, lines[0])
+					t.Errorf("log line holds %q: %s", secret, raw)
 				}
 			}
 			for _, response := range test.responses {
@@ -930,9 +888,58 @@ func TestGenerateLogsOnlyCodes(t *testing.T) {
 				}
 				inner := string(encoded[1 : len(encoded)-1])
 				if strings.Contains(raw, inner) {
-					t.Errorf("log line holds the model answer: %s", lines[0])
+					t.Errorf("log line holds the model answer: %s", raw)
 				}
 			}
 		})
+	}
+}
+
+func requireLogLine(t *testing.T, line string, attempt int, wantLevel, wantCodes, wantStop, wantModel string) {
+	t.Helper()
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(line), &fields); err != nil {
+		t.Fatalf("log line is not JSON: %v; %q", err, line)
+	}
+
+	wantKeys := []string{
+		"time", "level", "msg",
+		"campaign_id", "attempt", "model", "stop_reason", "error_codes", "latency_ms",
+	}
+	gotKeys := make([]string, 0, len(fields))
+	for key := range fields {
+		gotKeys = append(gotKeys, key)
+	}
+	slices.Sort(gotKeys)
+	slices.Sort(wantKeys)
+	if !slices.Equal(gotKeys, wantKeys) {
+		t.Fatalf("log attributes = %q, want exactly %q", gotKeys, wantKeys)
+	}
+
+	exact := map[string]string{
+		"msg":         `"segment generation"`,
+		"level":       `"` + wantLevel + `"`,
+		"campaign_id": `42`,
+		"attempt":     strconv.Itoa(attempt),
+		"error_codes": wantCodes,
+		"model":       strconv.Quote(wantModel),
+	}
+	if wantStop != "" {
+		exact["stop_reason"] = strconv.Quote(wantStop)
+	}
+	for key, want := range exact {
+		if got := string(fields[key]); got != want {
+			t.Errorf("%s = %s, want %s", key, got, want)
+		}
+	}
+	for _, key := range []string{"stop_reason", "model"} {
+		var value string
+		if err := json.Unmarshal(fields[key], &value); err != nil {
+			t.Errorf("%s = %s, want a JSON string", key, fields[key])
+		}
+	}
+	var latency float64
+	if err := json.Unmarshal(fields["latency_ms"], &latency); err != nil || latency < 0 {
+		t.Errorf("latency_ms = %s, want a non-negative JSON number", fields["latency_ms"])
 	}
 }

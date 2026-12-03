@@ -19,7 +19,10 @@ import (
 )
 
 func testLLMConfig(scenario mock.Scenario) llmConfig {
-	return llmConfig{Mode: llm.ModeMock, MockScenario: scenario, SegmentModel: "test-model", MaxTokens: 1024}
+	return llmConfig{
+		Mode: llm.ModeMock, MockScenario: scenario,
+		SegmentModel: "test-model", RepairModel: "test-repair-model", MaxTokens: 1024,
+	}
 }
 
 func seededHandler(t *testing.T, scenario mock.Scenario) http.Handler {

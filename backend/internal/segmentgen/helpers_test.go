@@ -20,8 +20,9 @@ import (
 )
 
 const (
-	modelUnderTest           = "model-under-test"
-	maxTokensUnderTest int64 = 2345
+	modelUnderTest             = "model-under-test"
+	repairModelUnderTest       = "repair-model-under-test"
+	maxTokensUnderTest   int64 = 2345
 
 	sampleRule = `{"all": [
   {"attribute": "city", "op": "eq", "value": "İstanbul"},
@@ -32,14 +33,26 @@ const (
 )
 
 func testConfig() segmentgen.Config {
-	return segmentgen.Config{Model: modelUnderTest, MaxTokens: maxTokensUnderTest}
+	return segmentgen.Config{Model: modelUnderTest, RepairModel: repairModelUnderTest, MaxTokens: maxTokensUnderTest}
+}
+
+// newDatabase returns a migrated database with the campaigns the tests generate
+// for: llm_calls rows need an existing campaign.
+func newDatabase(t *testing.T) *storetest.DB {
+	t.Helper()
+	database := storetest.NewDB(t)
+	if _, err := database.Pool.Exec(context.Background(),
+		`INSERT INTO campaigns (id, brief) VALUES (42, 'brief'), (7, 'brief')`); err != nil {
+		t.Fatalf("insert campaigns: %v", err)
+	}
+	return database
 }
 
 // databaseWithCities returns a migrated database whose users live in the given
 // cities and have no events.
 func databaseWithCities(t *testing.T, cities ...string) *storetest.DB {
 	t.Helper()
-	database := storetest.NewDB(t)
+	database := newDatabase(t)
 	for _, city := range cities {
 		if _, err := database.Pool.Exec(context.Background(),
 			`INSERT INTO users (first_name, last_name, city) VALUES ('Test', 'User', $1)`, city); err != nil {
@@ -51,7 +64,7 @@ func databaseWithCities(t *testing.T, cities ...string) *storetest.DB {
 
 func seededDatabase(t *testing.T) *storetest.DB {
 	t.Helper()
-	database := storetest.NewDB(t)
+	database := newDatabase(t)
 	if _, err := seed.Run(context.Background(), database.Pool, time.Now()); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -100,8 +113,8 @@ func answer(text string) mock.ScriptedResponse {
 	}}
 }
 
-// scriptedTwice holds two copies of the answer, so a second (repair) call
-// would be recorded instead of failing silently.
+// scriptedTwice holds two copies of the answer, so a repair call gets the same
+// answer again.
 func scriptedTwice(text string) *mock.ScriptedClient {
 	return mock.Scripted(answer(text), answer(text))
 }
@@ -115,9 +128,19 @@ func requireSingleCall(t *testing.T, client *mock.ScriptedClient) llm.Request {
 	t.Helper()
 	requests := client.Requests()
 	if len(requests) != 1 {
-		t.Fatalf("model was called %d times, want exactly 1 (no repair call in this part)", len(requests))
+		t.Fatalf("model was called %d times, want exactly 1 (no repair call)", len(requests))
 	}
 	return requests[0]
+}
+
+// requireRepairCall returns the first and the repair request.
+func requireRepairCall(t *testing.T, client *mock.ScriptedClient) (llm.Request, llm.Request) {
+	t.Helper()
+	requests := client.Requests()
+	if len(requests) != 2 {
+		t.Fatalf("model was called %d times, want exactly 2 (one repair call)", len(requests))
+	}
+	return requests[0], requests[1]
 }
 
 func requireInvalid(t *testing.T, err error) []segment.Error {

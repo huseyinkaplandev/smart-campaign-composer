@@ -76,7 +76,7 @@ func newTestRouter(pool *pgxpool.Pool, segmenter Segmenter, mode llm.Mode, logge
 }
 
 func realSegmenter(pool *pgxpool.Pool, client llm.Client, logger *slog.Logger) Segmenter {
-	return segmentgen.New(pool, client, segmentgen.Config{Model: modelUnderTest, MaxTokens: 1024}, logger)
+	return segmentgen.New(pool, client, segmentgen.Config{Model: modelUnderTest, RepairModel: "repair-" + modelUnderTest, MaxTokens: 1024}, logger)
 }
 
 func discardLogger() *slog.Logger {
