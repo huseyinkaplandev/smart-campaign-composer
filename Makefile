@@ -2,7 +2,7 @@ TEST_DB_PORT ?= 5433
 TEST_DATABASE_URL ?= postgres://test:test@localhost:$(TEST_DB_PORT)/test?sslmode=disable
 COMPOSE_TEST = docker compose --profile test
 
-.PHONY: up test smoke e2e verify verify-steps test-db
+.PHONY: up test smoke e2e verify verify-steps test-db ai-sessions
 
 VERIFY_LOCK = .verify.lock
 
@@ -56,6 +56,7 @@ verify:
 verify-steps: test-db
 	scripts/check-invisible.pl
 	scripts/check-guards.sh
+	node --test scripts/ai-sessions.test.ts
 	@unformatted="$$(gofmt -l backend)"; \
 	if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
 	cd backend && go vet ./...
@@ -71,3 +72,8 @@ verify-steps: test-db
 
 test-db:
 	$(COMPOSE_TEST) up -d --wait postgres-test
+
+# Rewrites ai-sessions/ from the local Claude Code transcripts. Needs Node 24
+# and ~/scc-mask.txt, so it runs only on the author's machine.
+ai-sessions:
+	node scripts/ai-sessions.ts

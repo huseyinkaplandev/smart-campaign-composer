@@ -44,10 +44,11 @@ Gönderim iki modda da mock provider'a gider; gerçek SMS ya da e-posta çıkmaz
 |---|---|---|
 | `make up` | `docker compose up --build` | Docker, make |
 | `make test` | Backend ve frontend testleri, container içinde, yalnız mock LLM | Docker, make |
-| `make verify` | Görünmez karakter, repo ve güvenlik testi sayısı kontrolleri, gofmt, `go vet`, `go test -race`, frontend typecheck ve testleri, compose config | Docker, Go, Node, jq, perl |
+| `make verify` | Görünmez karakter, repo ve güvenlik testi sayısı kontrolleri, oturum dönüştürücüsünün testleri, gofmt, `go vet`, `go test -race`, frontend typecheck ve testleri, compose config | Docker, Go, Node 24, jq, perl |
 | `make smoke` | Api'yi mock modda başlatır, API akışını sözleşmeye göre dener (#67) | Docker, curl, jq |
 | `make e2e` | Playwright ile brief'ten `completed`'a kadar tam akış, mock modda (#74) | Docker, Node |
 | `make test-db` | Yalnız test veritabanını başlatır | Docker, make |
+| `make ai-sessions` | [ai-sessions/](ai-sessions/README.md) klasörünü yerel Claude Code oturumlarından maskeleyerek yeniden üretir; yalnız yazarın makinesinde çalışır | Node 24 |
 
 `make eval` yok; eval yapılmadı (aşağıya bakın).
 
@@ -86,6 +87,7 @@ Hepsi mock modda çekildi ([ayrıntı](docs/screenshots/README.md)): [brief](doc
 - **Kapılar otomatik.** Her düzenlemeden sonra format hook'u (#50), görev sonunda Stop hook'ta `make verify` (#42), güvenlik testi sayacı (#49), her push'ta CI (#34).
 - **Hata derse, ders önleme dönüşür.** [docs/lessons.md](docs/lessons.md)'de her ders, onu artık neyin yakaladığını yazar; `Önlem:` olmayan ders `make verify`'ı kırmızı yapar.
 - **İzinler kaza önleyicidir, güvenlik sınırı değil** (#36). Geliştirme mock LLM ile yapıldı; push yalnız insanda.
+- **Oturum kayıtları** maskelenmiş halde [ai-sessions/INDEX.md](ai-sessions/INDEX.md)'de; neyin çıkarıldığı [ai-sessions/README.md](ai-sessions/README.md)'de.
 
 ## Tasarım yönü
 
