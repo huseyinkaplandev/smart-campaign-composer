@@ -65,8 +65,8 @@ describe('describeFailure', () => {
     }
   );
 
-  it('shows a timeout as a timeout', () => {
-    const failure = describeFailure(new ApiError(504, { error: 'timeout' }));
+  it.each([502, 504])('shows a timeout as a timeout with status %i', (status) => {
+    const failure = describeFailure(new ApiError(status, { error: 'timeout' }));
     expect(failure.title).toContain('zaman aşımına uğradı');
     expect(failure).toMatchObject({ resolution: 'retry', isOutcomeUnknown: true });
   });
