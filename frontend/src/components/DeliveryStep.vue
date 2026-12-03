@@ -1,17 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import type { Campaign, ChannelDelivery } from '../api/contract';
 import { formatNumber, toPercent } from '../format';
-import AppIcon from './AppIcon.vue';
 import InfoHint from './InfoHint.vue';
 import StatusIcon from './StatusIcon.vue';
 import type { Status } from './StatusIcon.vue';
 import StepSkeleton from './StepSkeleton.vue';
 
-const props = defineProps<{ campaign: Campaign; isBusy: boolean }>();
-const emit = defineEmits<{ restart: [] }>();
+const props = defineProps<{ campaign: Campaign }>();
 
 const statusText = computed(() => {
   switch (props.campaign.status) {
@@ -124,12 +121,6 @@ const isFinished = computed(
     </div>
   </template>
   <StepSkeleton v-else :blocks="2" height="72px" />
-  <div v-if="isFinished" class="actions">
-    <Button type="button" :disabled="props.isBusy" @click="emit('restart')">
-      <AppIcon name="plus" />
-      Yeni kampanya
-    </Button>
-  </div>
 </template>
 
 <style scoped>

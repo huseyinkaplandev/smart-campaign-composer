@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useEventListener, useMediaQuery } from '@vueuse/core';
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { ApiMode } from './api';
 import type { CampaignApi, CampaignStatus } from './api/contract';
@@ -16,7 +15,6 @@ import CampaignSummary from './components/CampaignSummary.vue';
 import ContentStep from './components/ContentStep.vue';
 import DeliveryStep from './components/DeliveryStep.vue';
 import ErrorNotice from './components/ErrorNotice.vue';
-import InfoHint from './components/InfoHint.vue';
 import MenuHistory from './components/MenuHistory.vue';
 import StepDrawer from './components/StepDrawer.vue';
 import StepMenu from './components/StepMenu.vue';
@@ -253,6 +251,13 @@ const menuItems = computed(() =>
   STEPS.map(({ name, title }) => ({ name, title, state: stepStates.value[name] }))
 );
 
+const menu = computed(() => ({
+  items: menuItems.value,
+  isBusy: isBusy.value,
+  isMockModel: isMockModel.value,
+  isMockApi: props.apiMode === 'mock',
+}));
+
 const menuHistory = computed(() => ({
   campaigns: recentCampaigns.value,
   openId: campaign.value?.id ?? null,
@@ -439,7 +444,7 @@ function resolveFailure(resolution: FailureResolution) {
     </a>
 
     <nav v-if="!isCompact" class="sidebar" aria-label="Adım menüsü">
-      <StepMenu :items="menuItems" @navigate="leaveHistoryFor">
+      <StepMenu v-bind="menu" @navigate="leaveHistoryFor" @new-campaign="startNewCampaign('')">
         <template #history>
           <MenuHistory v-bind="menuHistory" @open="openCampaign" @open-all="openHistory" />
         </template>
@@ -448,60 +453,30 @@ function resolveFailure(resolution: FailureResolution) {
     <StepDrawer
       v-else
       ref="drawer"
-      :items="menuItems"
+      :menu="menu"
       :announcement="drawerAnnouncement"
       @navigate="leaveHistoryFor"
+      @new-campaign="startNewCampaign('')"
     >
       <template #history>
         <MenuHistory v-bind="menuHistory" @open="openCampaign" @open-all="openHistory" />
       </template>
     </StepDrawer>
 
-    <header class="topbar">
-      <Button
-        v-if="isCompact"
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label="Adımları göster"
-        aria-haspopup="dialog"
-        @click="drawer?.open($event.currentTarget)"
-      >
-        <AppIcon name="list" size="md" />
-      </Button>
-      <div class="brand">
-        <span class="mark"><AppIcon name="paper-plane-tilt" size="md" /></span>
-        <div class="title">
-          <h1>Smart Campaign Composer</h1>
-          <InfoHint
-            v-if="isMockModel"
-            class="mock-chip"
-            label="Örnek veri"
-            text="Bu modda brief okunmaz, hep aynı örnek kural ve içerik gelir. Gerçek üretim için anahtar gerekir."
-          >
-            <Badge variant="secondary" aria-hidden="true">Örnek veri</Badge>
-          </InfoHint>
-        </div>
-      </div>
-      <Button
-        type="button"
-        variant="outline"
-        class="new-campaign"
-        :disabled="isBusy"
-        @click="startNewCampaign('')"
-      >
-        <AppIcon name="plus" />
-        <span class="new-campaign__text">Yeni kampanya</span>
-      </Button>
-      <InfoHint
-        v-if="props.apiMode === 'mock'"
-        class="mode"
-        label="Sahte API"
-        text="Sahte API: veriler gerçek değil"
-      >
-        <span class="mode__dot" />
-      </InfoHint>
-    </header>
+    <Button
+      v-if="isCompact"
+      type="button"
+      variant="outline"
+      size="icon"
+      class="menu-button"
+      aria-label="Adımları göster"
+      aria-haspopup="dialog"
+      @click="drawer?.open($event.currentTarget)"
+    >
+      <AppIcon name="list" size="md" />
+    </Button>
+
+    <h1 class="sr-only">Smart Campaign Composer</h1>
 
     <div v-if="shownAddress.isHistoryOpen" class="content">
       <main id="steps" class="steps" tabindex="-1">
@@ -569,12 +544,7 @@ function resolveFailure(resolution: FailureResolution) {
               :progress-text="progressStep === 'approval' ? progressText : null"
               @approve="actions.approve"
             />
-            <DeliveryStep
-              v-else
-              :campaign="shownCampaign"
-              :is-busy="isBusy"
-              @restart="startNewCampaign('')"
-            />
+            <DeliveryStep v-else :campaign="shownCampaign" />
           </template>
           <ErrorNotice
             v-if="shownFailure !== null && shownFailure.step === step.name"
@@ -608,7 +578,6 @@ function resolveFailure(resolution: FailureResolution) {
   );
 
   display: grid;
-  grid-template-rows: auto 1fr;
   grid-template-columns: 264px minmax(0, 1fr);
   min-height: 100dvh;
 }
@@ -631,85 +600,21 @@ function resolveFailure(resolution: FailureResolution) {
 }
 
 .sidebar {
-  grid-row: 1 / -1;
   background: var(--brand-ink);
 }
 
 .sidebar > * {
   position: sticky;
   top: 0;
-  max-height: 100dvh;
-  overflow-y: auto;
+  height: 100dvh;
 }
 
-.topbar {
-  position: sticky;
-  top: 0;
+.menu-button {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
   z-index: 10;
-  grid-column: 2;
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  min-height: var(--panel-header-height);
-  padding: calc(8px + env(safe-area-inset-top)) var(--panel-gutter) 8px;
-  border-bottom: 1px solid var(--brand-line);
-  background: var(--brand-surface);
-}
-
-h1 {
-  font-size: 1.125rem;
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-}
-
-.brand {
-  display: flex;
-  flex: 1;
-  gap: 8px;
-  align-items: center;
-  min-width: 0;
-}
-
-.title {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  align-items: center;
-  min-width: 0;
-}
-
-.mark {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--brand-action);
-  color: #fff;
-}
-
-/* As wide as the chip; the touch target stays 44px high. */
-.mock-chip :deep(.trigger) {
-  width: auto;
-  margin: -12px 0;
-  border-radius: 12px;
-}
-
-.mock-chip :deep(.trigger:focus-visible) {
-  outline-offset: -10px;
-}
-
-.new-campaign {
-  flex: none;
-}
-
-.mode__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--panel-field-line);
+  box-shadow: var(--panel-shadow);
 }
 
 .content {
@@ -721,7 +626,7 @@ h1 {
   justify-self: center;
   width: 100%;
   max-width: 1300px;
-  padding: 32px var(--panel-gutter) calc(64px + env(safe-area-inset-bottom));
+  padding: calc(32px + env(safe-area-inset-top)) var(--panel-gutter) calc(64px + env(safe-area-inset-bottom));
 }
 
 .steps {
@@ -764,17 +669,9 @@ h1 {
     display: none;
   }
 
-  .topbar,
   .content {
     grid-column: 1;
-  }
-
-  .topbar {
-    padding-left: max(12px, env(safe-area-inset-left));
-  }
-
-  .content {
-    padding-top: 24px;
+    padding-top: calc(var(--panel-header-height) + 8px);
   }
 }
 
@@ -783,36 +680,7 @@ h1 {
     --panel-space: 16px;
   }
 
-  h1 {
-    font-size: 1rem;
-  }
-
-  .topbar {
-    gap: 8px;
-  }
-
-  .new-campaign {
-    width: 44px;
-    padding: 0;
-  }
-
-  .new-campaign__text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .mark {
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
-  }
-
   .content {
-    padding-top: 16px;
     padding-bottom: calc(48px + env(safe-area-inset-bottom));
   }
 }

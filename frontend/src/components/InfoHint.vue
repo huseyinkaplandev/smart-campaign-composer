@@ -4,7 +4,7 @@ import { onMounted, ref, useTemplateRef } from 'vue';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import AppIcon from './AppIcon.vue';
 
-const props = defineProps<{ label: string; text: string }>();
+const props = defineProps<{ label: string; text: string; isOnDark?: boolean }>();
 
 const isOpen = ref(false);
 const anchor = useTemplateRef('anchor');
@@ -85,6 +85,7 @@ useEventListener(
           :side-offset="4"
           :collision-padding="8"
           class="enter max-w-[min(20rem,calc(100vw-1rem))]"
+          :class="{ 'ring-1 ring-background/30': props.isOnDark }"
         >
           {{ props.text }}
         </TooltipContent>

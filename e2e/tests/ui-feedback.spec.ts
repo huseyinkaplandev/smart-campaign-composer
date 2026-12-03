@@ -39,6 +39,9 @@ test('mock mode: a sample data chip, visible progress and new texts', async ({ p
   ]) {
     await page.setViewportSize({ width, height });
     await submitBrief(page);
+    if (width < 1024) {
+      await page.getByRole('button', { name: 'Adımları göster' }).click();
+    }
     const chip = page.getByRole('button', { name: 'Örnek veri' });
     const explanation = page.getByRole('tooltip');
     await chip.hover();
@@ -51,6 +54,9 @@ test('mock mode: a sample data chip, visible progress and new texts', async ({ p
     );
     await chip.press('Escape');
     await expect(explanation).toBeHidden();
+    if (width < 1024) {
+      await page.getByRole('button', { name: 'Menüyü kapat' }).click();
+    }
 
     // The first generation.
     const generate = content.getByRole('button', { name: 'İçerik üret', exact: true });
@@ -135,7 +141,8 @@ test('the list of past campaigns opens the one that was left', async ({ page }) 
   await expect(delivery.getByText('Gönderim tamamlandı.')).toBeVisible({ timeout: 180_000 });
   const counts = await delivery.getByRole('cell').allInnerTexts();
 
-  await delivery.getByRole('button', { name: 'Yeni kampanya' }).click();
+  await expect(delivery.getByRole('button', { name: 'Yeni kampanya' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Yeni kampanya' }).click();
   await expect(step(page, 'brief').locator('textarea')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('campaign')).toBeNull();
 
@@ -187,7 +194,7 @@ test('the list of past campaigns opens the one that was left', async ({ page }) 
 test('the new campaign button leaves a draft and a delivery behind', async ({ page }) => {
   test.setTimeout(240_000);
   const history = page.getByRole('navigation').getByRole('region', { name: 'Geçmiş kampanyalar' });
-  const newCampaign = page.getByRole('banner').getByRole('button', { name: 'Yeni kampanya' });
+  const newCampaign = page.getByRole('button', { name: 'Yeni kampanya' });
   const textarea = step(page, 'brief').locator('textarea');
   const expectEmptyBrief = async () => {
     await expect(textarea).toHaveValue('');
@@ -215,11 +222,27 @@ test('the new campaign button leaves a draft and a delivery behind', async ({ pa
   for (const { width, height } of [
     { width: 320, height: 640 },
     { width: 1000, height: 720 },
+    { width: 1280, height: 400 },
   ]) {
     await page.setViewportSize({ width, height });
-    await expect(newCampaign).toBeInViewport();
+    if (width < 1024) {
+      await page.getByRole('button', { name: 'Adımları göster' }).click();
+    }
+    const menu = page.getByRole(width < 1024 ? 'dialog' : 'navigation', { name: 'Adım menüsü' });
+    await expect(menu.getByRole('button', { name: 'Yeni kampanya' })).toHaveCount(1);
+    await expect(menu.getByText('Smart Campaign Composer')).toBeInViewport({ ratio: 1 });
+    await expect(newCampaign).toBeInViewport({ ratio: 1 });
+    await menu.getByRole('link', { name: 'Tümünü gör' }).scrollIntoViewIfNeeded();
+    await expect(menu.getByText('Smart Campaign Composer')).toBeInViewport({ ratio: 1 });
+    await expect(newCampaign).toBeInViewport({ ratio: 1 });
+    await expect(newCampaign).toHaveCount(1);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     ).toBeLessThanOrEqual(0);
+    if (width < 1024) {
+      await newCampaign.click();
+      await expect(newCampaign).toBeHidden();
+      await expectEmptyBrief();
+    }
   }
 });

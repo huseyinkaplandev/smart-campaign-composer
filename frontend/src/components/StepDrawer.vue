@@ -3,10 +3,10 @@ import { useTemplateRef } from 'vue';
 import { Button } from '@/components/ui/button';
 import AppIcon from './AppIcon.vue';
 import StepMenu from './StepMenu.vue';
-import type { StepMenuItem } from './StepMenu.vue';
+import type { StepMenuProps } from './StepMenu.vue';
 
-const props = defineProps<{ items: StepMenuItem[]; announcement: string }>();
-const emit = defineEmits<{ navigate: [stepName: string] }>();
+const props = defineProps<{ menu: StepMenuProps; announcement: string }>();
+const emit = defineEmits<{ navigate: [stepName: string]; newCampaign: [] }>();
 
 const dialog = useTemplateRef('dialog');
 
@@ -28,10 +28,17 @@ function navigate(stepName: string) {
   emit('navigate', stepName);
 }
 
+function startNewCampaign() {
+  close();
+  emit('newCampaign');
+}
+
 // Without this, Tab goes on to the browser's own bars after the last link.
 function keepFocusInside(event: KeyboardEvent) {
   const focusable = [
-    ...(dialog.value?.querySelectorAll<HTMLElement>('a[href], button, [tabindex="0"]') ?? []),
+    ...(dialog.value?.querySelectorAll<HTMLElement>(
+      'a[href], button:not(:disabled), [tabindex="0"]'
+    ) ?? []),
   ];
   const [from, to] = event.shiftKey
     ? [focusable.at(0), focusable.at(-1)]
@@ -54,7 +61,7 @@ defineExpose({ open, close });
     @keydown.tab="keepFocusInside"
   >
     <div class="drawer__panel">
-      <StepMenu :items="props.items" @navigate="navigate">
+      <StepMenu v-bind="props.menu" @navigate="navigate" @new-campaign="startNewCampaign">
         <Button
           type="button"
           variant="ghost"
@@ -84,8 +91,7 @@ defineExpose({ open, close });
   max-height: none;
   margin: 0;
   padding: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   background: var(--brand-ink);
   transform: translateX(-100%);
   transition:
@@ -109,12 +115,12 @@ defineExpose({ open, close });
 }
 
 .drawer__panel {
-  min-height: 100%;
+  height: 100%;
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 .drawer__close {
-  margin: 0 0 0 auto;
+  margin: -2px -4px 0 auto;
   color: var(--brand-canvas);
 }
 

@@ -39,7 +39,7 @@
   --panel-duration: 180ms;
   --panel-enter-duration: 220ms;
   --panel-ease: cubic-bezier(0.2, 0, 0, 1);
-  --panel-header-height: calc(64px + env(safe-area-inset-top));
+  --panel-header-height: env(safe-area-inset-top, 0px);
   --keyboard-inset: 0px;
   --panel-font: 'Albert Sans Variable', system-ui, sans-serif;
   --panel-font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
@@ -62,6 +62,13 @@
   --input: var(--panel-field-line);
   --ring: var(--brand-action);
   --radius: 0.625rem;
+}
+
+/* The menu button floats over the top of the page. */
+@media (max-width: 1023px) {
+  :root {
+    --panel-header-height: calc(64px + env(safe-area-inset-top));
+  }
 }
 
 @theme inline {

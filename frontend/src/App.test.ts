@@ -261,15 +261,16 @@ describe('campaign flow', () => {
     );
     await reachContent();
     await click('Onayla ve gönder');
-    await step('delivery').get('button').trigger('click');
+    expect(step('delivery').find('button').exists()).toBe(false);
+    await click('Yeni kampanya');
     expect(wrapper.get('textarea').element.value).toBe('');
     expect(step('audience').classes()).toContain('step--locked');
   });
 });
 
-describe('the new campaign button of the top bar', () => {
+describe('the new campaign button of the menu', () => {
   function newCampaignButton() {
-    return wrapper.get('.topbar .new-campaign');
+    return wrapper.get('nav .new-campaign');
   }
 
   async function expectEmptyBrief() {
@@ -279,6 +280,19 @@ describe('the new campaign button of the top bar', () => {
     expect(wrapper.get('textarea').element.value).toBe('');
     expect(step('audience').classes()).toContain('step--locked');
   }
+
+  it('is the only one on the page', async () => {
+    api.getCampaign.mockResolvedValue(
+      campaignWith({ status: 'completed', delivery: deliveryOf(100, 0) })
+    );
+    await reachContent();
+    await click('Onayla ve gönder');
+    expect(step('delivery').text()).toContain('Gönderim tamamlandı.');
+    expect(
+      wrapper.findAll('button').filter((button) => button.text() === 'Yeni kampanya')
+    ).toHaveLength(1);
+    expect(wrapper.find('header').exists()).toBe(false);
+  });
 
   it('empties an unsent brief', async () => {
     await wrapper.get('textarea').setValue('yarım brief');
@@ -465,7 +479,7 @@ describe('model mode', () => {
     api.getMode.mockResolvedValue({ llm_mode: 'mock' });
     wrapper = mount(App, { props: { api, apiMode: 'http' } });
     await flushPromises();
-    expect(wrapper.get('.brand .mock-chip [role="button"]').text()).toContain('Örnek veri');
+    expect(wrapper.get('nav .brand .mock-chip [role="button"]').text()).toContain('Örnek veri');
   });
 
   it('shows no chip in claude mode', async () => {
