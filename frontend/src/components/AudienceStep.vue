@@ -1,109 +1,144 @@
 <script setup lang="ts">
+import { Mail, MessageSquare, RefreshCw, Sparkles, TriangleAlert, Users } from '@lucide/vue';
 import { computed } from 'vue';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
 import type { Campaign } from '../api/contract';
-import { formatNumber } from '../format';
+import { formatNumber, toPercent } from '../format';
+import EmptyState from './EmptyState.vue';
+import RuleSummary from './RuleSummary.vue';
+import StepSkeleton from './StepSkeleton.vue';
 
-const props = defineProps<{ campaign: Campaign; canRegenerate: boolean; isBusy: boolean }>();
+const props = defineProps<{
+  campaign: Campaign;
+  canRegenerate: boolean;
+  isBusy: boolean;
+  isGenerating: boolean;
+}>();
 const emit = defineEmits<{ generate: [] }>();
 
-const counts = computed(() => [
-  { label: 'Eşleşen', value: props.campaign.matched },
-  { label: 'SMS\'e uygun', value: props.campaign.sms_eligible },
-  { label: 'Email\'e uygun', value: props.campaign.email_eligible },
-]);
-
-const formattedRule = computed(() => JSON.stringify(props.campaign.rule, null, 2));
+const metrics = computed(() => {
+  const { matched, sms_eligible: smsEligible, email_eligible: emailEligible } = props.campaign;
+  return [
+    { label: 'Eşleşen', value: matched, icon: Users, isTarget: true },
+    { label: 'SMS\'e uygun', value: smsEligible, icon: MessageSquare, isTarget: false },
+    { label: 'Email\'e uygun', value: emailEligible, icon: Mail, isTarget: false },
+  ].map((metric) => {
+    const percent = toPercent(metric.value ?? 0, matched ?? 0);
+    const isBelowOne = percent === 0 && (metric.value ?? 0) > 0;
+    const ratio = isBelowOne ? '%1\'den az' : `%${percent}`;
+    const hint = metric.isTarget ? 'Hedef kitlenin tamamı' : `Hedefe oranı ${ratio}`;
+    return { ...metric, percent, hint: matched === 0 ? 'Eşleşen kişi yok' : hint };
+  });
+});
 </script>
 
 <template>
   <template v-if="props.campaign.rule !== null">
-    <dl class="counts">
-      <div v-for="count in counts" :key="count.label">
-        <dt>{{ count.label }}</dt>
-        <dd>{{ count.value === null ? '-' : formatNumber(count.value) }}</dd>
-      </div>
+    <dl class="metrics">
+      <Card v-for="metric in metrics" :key="metric.label" size="sm" class="metric">
+        <dt>
+          <component :is="metric.icon" aria-hidden="true" />
+          {{ metric.label }}
+        </dt>
+        <dd class="metric__value">
+          {{ metric.value === null ? '-' : formatNumber(metric.value) }}
+        </dd>
+        <dd class="metric__target">
+          <Progress :model-value="metric.percent" :aria-label="`${metric.label}: ${metric.hint}`" />
+          <span class="hint">{{ metric.hint }}</span>
+        </dd>
+      </Card>
     </dl>
-    <p class="muted">Uygun sayılar, o kanalda izni ve iletişim bilgisi olan kişilerdir.</p>
+    <p class="hint">Uygun sayılar, o kanalda izni ve iletişim bilgisi olan kişilerdir.</p>
     <div v-if="props.campaign.unsupported_criteria.length > 0" class="unsupported">
-      <h3>Desteklenmeyen kriterler</h3>
-      <p>Brief'teki şu kriterler kurala girmedi:</p>
-      <ul>
-        <li v-for="criterion in props.campaign.unsupported_criteria" :key="criterion">
-          {{ criterion }}
-        </li>
-      </ul>
+      <TriangleAlert aria-hidden="true" />
+      <div>
+        <h3>Desteklenmeyen kriterler</h3>
+        <p>Brief'teki şu kriterler kurala girmedi:</p>
+        <ul>
+          <li v-for="criterion in props.campaign.unsupported_criteria" :key="criterion">
+            {{ criterion }}
+          </li>
+        </ul>
+      </div>
     </div>
-    <div class="rule">
-      <h3 id="rule-title">Kitle kuralı</h3>
-      <pre tabindex="0" aria-labelledby="rule-title">{{ formattedRule }}</pre>
-    </div>
+    <RuleSummary :rule="props.campaign.rule" />
   </template>
+  <StepSkeleton v-else-if="props.isGenerating" :blocks="3" height="132px" />
+  <EmptyState v-else text="Bu brief için henüz bir kitle önerisi yok." />
   <div v-if="props.canRegenerate" class="actions">
-    <button
+    <Button
       type="button"
-      class="button"
-      :class="{ 'button--primary': props.campaign.rule === null }"
+      :variant="props.campaign.rule === null ? 'default' : 'outline'"
       :disabled="props.isBusy"
       @click="emit('generate')"
     >
+      <Sparkles v-if="props.campaign.rule === null" aria-hidden="true" />
+      <RefreshCw v-else aria-hidden="true" />
       {{ props.campaign.rule === null ? 'Kitle öner' : 'Kitleyi yeniden öner' }}
-    </button>
-    <p v-if="props.campaign.content !== null" class="muted">
+    </Button>
+    <p v-if="props.campaign.content !== null" class="hint">
       Kitle yeniden önerilirse üretilmiş içerik silinir.
     </p>
   </div>
 </template>
 
 <style scoped>
-.counts {
+.metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: 1rem 2rem;
-  margin: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 16px;
+}
+
+.metric {
+  gap: 8px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #fff;
 }
 
 dt {
-  color: var(--muted);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--brand-muted);
+  font-size: 0.9375rem;
+  font-weight: 500;
 }
 
-dd {
-  margin: 0;
-  font-family: var(--font-number);
-  font-size: 2.25rem;
-  line-height: 1.2;
+dt svg {
+  width: 18px;
+  height: 18px;
+}
+
+.metric__value {
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
+.metric__target {
+  display: grid;
+  gap: 8px;
+}
+
 .unsupported {
-  display: grid;
-  gap: 0.375rem;
-  padding: 1rem 1.25rem;
-  border-radius: var(--radius);
-  background: var(--warning-surface);
-  color: var(--warning);
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--panel-warning-surface);
+  color: var(--panel-warning);
 }
 
-.unsupported ul {
-  margin: 0;
-  padding-left: 1.25rem;
-}
-
-.rule {
-  display: grid;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
-pre {
-  max-height: 22rem;
-  margin: 0;
-  padding: 1rem 1.25rem;
-  overflow: auto;
-  border-radius: var(--radius);
-  background: var(--ink);
-  color: var(--code);
-  font-family: var(--font-number);
-  font-size: 0.8125rem;
-  line-height: 1.6;
+.unsupported > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
 }
 </style>

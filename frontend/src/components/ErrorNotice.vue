@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { CircleAlert } from '@lucide/vue';
 import { computed } from 'vue';
+import { Button } from '@/components/ui/button';
 import type { Failure, FailureResolution } from '../failure';
 
 const props = defineProps<{ failure: Failure; isBusy: boolean }>();
@@ -19,7 +21,10 @@ const actionLabel = computed(() =>
 
 <template>
   <div class="notice" :class="`notice--${props.failure.kind}`" role="alert">
-    <p class="notice__title">{{ props.failure.title }}</p>
+    <p class="notice__title">
+      <CircleAlert aria-hidden="true" />
+      {{ props.failure.title }}
+    </p>
     <p>{{ props.failure.message }}</p>
     <ul v-if="props.failure.issues.length > 0">
       <li v-for="(issue, index) in props.failure.issues" :key="index">
@@ -34,41 +39,50 @@ const actionLabel = computed(() =>
         </li>
       </ul>
     </template>
-    <button
+    <Button
       v-if="actionLabel !== null"
       type="button"
-      class="button"
+      variant="outline"
       :disabled="props.isBusy"
       @click="emit('resolve', props.failure.resolution)"
     >
       {{ actionLabel }}
-    </button>
+    </Button>
   </div>
 </template>
 
 <style scoped>
 .notice {
   display: grid;
-  gap: 0.625rem;
+  gap: 8px;
   justify-items: start;
-  padding: 1rem 1.25rem;
-  border-radius: var(--radius);
-  background: var(--danger-surface);
-  color: var(--danger);
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--panel-danger-surface);
+  color: var(--panel-danger);
   overflow-wrap: anywhere;
 }
 
 .notice--criteria {
-  background: var(--warning-surface);
-  color: var(--warning);
+  background: var(--panel-warning-surface);
+  color: var(--panel-warning);
 }
 
 .notice__title {
-  font-weight: 650;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 600;
 }
 
-ul {
-  margin: 0;
-  padding-left: 1.25rem;
+.notice__title svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+code {
+  font-family: var(--panel-font-mono);
+  font-size: 0.875rem;
 }
 </style>

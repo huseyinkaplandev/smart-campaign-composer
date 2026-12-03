@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { Check, Lock } from '@lucide/vue';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+
 export type StepState = 'locked' | 'active' | 'done';
 
 const props = defineProps<{
@@ -17,53 +20,92 @@ const props = defineProps<{
     :aria-labelledby="`step-${props.number}-title`"
     :aria-busy="props.isBusy"
   >
-    <header class="step__header">
-      <span class="step__number" aria-hidden="true">{{ props.number }}</span>
-      <h2 :id="`step-${props.number}-title`">{{ props.title }}</h2>
-    </header>
-    <p v-if="props.state === 'locked'" class="step__hint">{{ props.lockedHint }}</p>
-    <div v-else class="step__body">
-      <slot />
-    </div>
+    <Card class="step__card gap-5 py-6 text-base">
+      <CardHeader class="step__header px-6">
+        <span class="step__number" aria-hidden="true">
+          <Check v-if="props.state === 'done'" />
+          <Lock v-else-if="props.state === 'locked'" />
+          <template v-else>{{ props.number }}</template>
+        </span>
+        <div class="step__heading">
+          <h2 :id="`step-${props.number}-title`">{{ props.title }}</h2>
+          <p v-if="props.state === 'locked'" class="hint">{{ props.lockedHint }}</p>
+        </div>
+      </CardHeader>
+      <CardContent v-if="props.state !== 'locked'" class="step__body px-6">
+        <slot />
+      </CardContent>
+    </Card>
   </section>
 </template>
 
 <style scoped>
-.step {
-  display: grid;
-  gap: 1.25rem;
-  padding: 2rem 0 2.5rem;
-  border-top: 1px solid var(--line);
+.step__card {
+  box-shadow: var(--panel-shadow);
 }
 
-.step--active {
-  border-top: 3px solid var(--ink);
+.step--locked .step__card {
+  background: transparent;
+  box-shadow: 0 0 0 1px var(--brand-line);
 }
 
 .step__header {
   display: flex;
-  align-items: baseline;
-  gap: 0.875rem;
+  gap: 12px;
+  align-items: center;
 }
 
 .step__number {
-  font-family: var(--font-number);
-  font-size: 1rem;
-  color: var(--accent);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--brand-ink);
+  color: var(--brand-canvas);
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
-.step--locked h2,
+.step__number svg {
+  width: 16px;
+  height: 16px;
+}
+
+.step--done .step__number {
+  background: var(--panel-positive-surface);
+  color: var(--brand-positive);
+}
+
 .step--locked .step__number {
-  color: var(--muted);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--panel-field-line);
+  color: var(--brand-muted);
 }
 
-.step__hint {
-  color: var(--muted);
+h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.step--locked h2 {
+  color: var(--brand-muted);
+  font-size: 1rem;
 }
 
 .step__body {
   display: grid;
-  gap: 1.5rem;
+  gap: 24px;
   min-width: 0;
+}
+
+@media (max-width: 639px) {
+  .step__header,
+  .step__body {
+    padding-inline: 20px;
+  }
 }
 </style>

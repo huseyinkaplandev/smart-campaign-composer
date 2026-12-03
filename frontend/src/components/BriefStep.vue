@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { PencilLine, Sparkles } from '@lucide/vue';
 import { computed } from 'vue';
+import { Button } from '@/components/ui/button';
 import { BRIEF_MAX_CHARACTERS } from '../api/contract';
 
 const brief = defineModel<string>({ required: true });
@@ -29,33 +31,35 @@ const isOverLimit = computed(() => characterCount.value > BRIEF_MAX_CHARACTERS);
       :disabled="props.isBusy"
       placeholder="Örnek: İstanbul ve Ankara'da, son 30 günde sepetine ürün ekleyip satın almayanlara ücretsiz kargo duyurusu"
     />
-    <p id="brief-count" class="count" :class="{ 'count--over': isOverLimit }">
+    <p id="brief-count" class="count hint" :class="{ 'count--over': isOverLimit }">
       {{ characterCount }} / {{ BRIEF_MAX_CHARACTERS }} karakter
     </p>
-    <p v-if="props.submittedBrief !== null" class="muted">
+    <p v-if="props.submittedBrief !== null" class="hint">
       Değişen brief yeni bir kampanya olarak açılır; önerilen kitle ve içerik yeniden üretilir.
     </p>
     <div class="actions">
-      <button type="submit" class="button button--primary" :disabled="props.isBusy">
+      <Button type="submit" :disabled="props.isBusy">
+        <Sparkles aria-hidden="true" />
         Kitle önerisi al
-      </button>
-      <button
+      </Button>
+      <Button
         v-if="props.submittedBrief !== null"
         type="button"
-        class="button"
+        variant="ghost"
         :disabled="props.isBusy"
         @click="emit('cancel')"
       >
         Vazgeç
-      </button>
+      </Button>
     </div>
   </form>
   <template v-else>
-    <p class="text">{{ props.submittedBrief }}</p>
+    <p class="text brief">{{ props.submittedBrief }}</p>
     <div v-if="props.canEdit" class="actions">
-      <button type="button" class="button" :disabled="props.isBusy" @click="emit('edit')">
+      <Button type="button" variant="outline" :disabled="props.isBusy" @click="emit('edit')">
+        <PencilLine aria-hidden="true" />
         Brief'i değiştir
-      </button>
+      </Button>
     </div>
   </template>
 </template>
@@ -63,28 +67,53 @@ const isOverLimit = computed(() => characterCount.value > BRIEF_MAX_CHARACTERS);
 <style scoped>
 .form {
   display: grid;
-  gap: 0.75rem;
+  gap: 12px;
+}
+
+label {
+  font-weight: 500;
 }
 
 textarea {
   width: 100%;
-  padding: 1rem;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
+  padding: 12px 16px;
+  border: 1px solid var(--panel-field-line);
+  border-radius: 12px;
+  background: #fff;
   color: inherit;
   font: inherit;
-  line-height: 1.55;
   resize: vertical;
 }
 
+textarea::placeholder {
+  color: var(--brand-muted);
+  opacity: 1;
+}
+
+textarea:focus-visible {
+  border-color: var(--brand-action);
+  outline-offset: 0;
+}
+
+textarea[aria-invalid='true'] {
+  border-color: var(--panel-danger);
+}
+
+textarea:disabled {
+  background: var(--panel-sunken);
+  color: var(--brand-muted);
+}
+
 .count {
-  font-family: var(--font-number);
-  font-size: 0.8125rem;
-  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .count--over {
-  color: var(--danger);
+  color: var(--panel-danger);
+  font-weight: 600;
+}
+
+.brief {
+  max-width: 68ch;
 }
 </style>

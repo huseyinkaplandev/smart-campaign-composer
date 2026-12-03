@@ -1,0 +1,163 @@
+@import "tailwindcss";
+@import "@fontsource-variable/albert-sans/wght.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Brand tokens: docs/design-direction.md */
+:root {
+  color-scheme: light;
+  --brand-canvas: #efebe4;
+  --brand-surface: #fbf9f6;
+  --brand-ink: #261a28;
+  --brand-muted: #635965;
+  --brand-accent: #f4482b;
+  --brand-action: #c9301a;
+  --brand-positive: #0b6b57;
+  --brand-mint: #50e9c3;
+  --brand-line: rgb(38 26 40 / 10%);
+  --brand-radius: 16px;
+
+  --panel-danger: #a3123a;
+  --panel-danger-surface: #fbe9ec;
+  --panel-warning: #7a4b00;
+  --panel-warning-surface: #fbefd5;
+  --panel-positive-surface: #ddf5ec;
+  --panel-on-dark-muted: #b9afb8;
+  --panel-sunken: #f3efe9;
+  --panel-field-line: #8e8490;
+  --panel-shadow: 0 0 0 1px var(--brand-line), 0 1px 1px -0.5px rgb(38 26 40 / 5%),
+    0 3px 3px -1.5px rgb(38 26 40 / 5%), 0 6px 6px -3px rgb(38 26 40 / 5%);
+  --panel-duration: 180ms;
+  --panel-ease: cubic-bezier(0.2, 0, 0, 1);
+  --panel-header-height: 64px;
+  --panel-font: 'Albert Sans Variable', system-ui, sans-serif;
+  --panel-font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
+
+  --background: var(--brand-canvas);
+  --foreground: var(--brand-ink);
+  --card: var(--brand-surface);
+  --card-foreground: var(--brand-ink);
+  --primary: var(--brand-action);
+  --primary-foreground: #fff;
+  --primary-hover: #a82513;
+  --secondary: #e6e0d8;
+  --secondary-foreground: var(--brand-ink);
+  --muted: #e6e0d8;
+  --muted-foreground: var(--brand-muted);
+  --accent: #e6e0d8;
+  --accent-foreground: var(--brand-ink);
+  --destructive: var(--panel-danger);
+  --border: var(--brand-line);
+  --input: var(--panel-field-line);
+  --ring: var(--brand-action);
+  --radius: 0.625rem;
+}
+
+@theme inline {
+  --font-sans: var(--panel-font);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-track: var(--panel-sunken);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--brand-radius);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-padding-top: calc(var(--panel-header-height) + 24px);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans;
+    font-size: 1rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ul {
+    list-style: disc;
+    padding-left: 1.25rem;
+  }
+
+  h3 {
+    font-weight: 600;
+  }
+
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--brand-action);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    align-items: center;
+  }
+
+  .text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .spinner {
+    animation: spinner 1s linear infinite;
+  }
+
+  .hint {
+    color: var(--brand-muted);
+    font-size: 0.875rem;
+  }
+}
+
+@keyframes spinner {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

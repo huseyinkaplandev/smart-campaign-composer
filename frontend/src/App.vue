@@ -1,17 +1,26 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { LoaderCircle, Menu } from '@lucide/vue';
+import { useMediaQuery } from '@vueuse/core';
+import { computed, ref, useTemplateRef, watch } from 'vue';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import type { ApiMode } from './api';
 import type { CampaignApi } from './api/contract';
 import ApprovalStep from './components/ApprovalStep.vue';
 import AudienceStep from './components/AudienceStep.vue';
 import BriefStep from './components/BriefStep.vue';
+import CampaignSummary from './components/CampaignSummary.vue';
 import ContentStep from './components/ContentStep.vue';
 import DeliveryStep from './components/DeliveryStep.vue';
 import ErrorNotice from './components/ErrorNotice.vue';
+import StepDrawer from './components/StepDrawer.vue';
+import StepMenu from './components/StepMenu.vue';
 import StepSection from './components/StepSection.vue';
 import type { StepState } from './components/StepSection.vue';
+import ToastStack from './components/ToastStack.vue';
 import { useCampaign } from './composables/use-campaign';
 import type { CampaignAction } from './composables/use-campaign';
+import { useToasts } from './composables/use-toasts';
 import type { FailureResolution } from './failure';
 
 const props = defineProps<{ api: CampaignApi; apiMode: ApiMode }>();
@@ -33,12 +42,6 @@ const STEPS: { name: StepName; title: string; lockedHint: string }[] = [
   { name: 'delivery', title: 'Canlı durum', lockedHint: 'Onaydan sonra gönderim burada izlenir.' },
 ];
 
-const STATE_LABELS: Record<StepState, string> = {
-  locked: 'bekliyor',
-  active: 'sırada',
-  done: 'tamam',
-};
-
 const ACTION_STEPS: Record<CampaignAction | 'poll', StepName> = {
   create: 'brief',
   segment: 'audience',
@@ -52,6 +55,13 @@ const PROGRESS_TEXTS: Record<CampaignAction, string> = {
   segment: 'Claude kitleyi öneriyor…',
   content: 'Claude SMS ve email metnini yazıyor…',
   approve: 'Alıcı listesi alınıyor…',
+};
+
+const SUCCESS_TOASTS: Record<CampaignAction, string | null> = {
+  create: null,
+  segment: 'Kitle önerisi hazır',
+  content: 'İçerik hazır',
+  approve: 'Onay alındı, gönderim başladı',
 };
 
 const progressText = computed(() =>
@@ -118,6 +128,59 @@ watch(
   }
 );
 
+const { toasts, show: showToast } = useToasts();
+
+watch(pendingAction, (current, previous) => {
+  if (current !== null || previous === null || failure.value !== null || campaign.value === null) {
+    return;
+  }
+  const title = SUCCESS_TOASTS[previous];
+  if (title !== null) {
+    showToast({ kind: 'info', title, message: '', isAnnounced: true });
+  }
+});
+
+watch(
+  () => campaign.value?.status,
+  (current) => {
+    if (current === 'completed') {
+      showToast({ kind: 'info', title: 'Gönderim tamamlandı', message: '', isAnnounced: false });
+    } else if (current === 'failed') {
+      showToast({
+        kind: 'error',
+        title: 'Gönderim başarısız',
+        message: 'Hiçbir mesaj gönderilemedi.',
+        isAnnounced: false,
+      });
+    }
+  }
+);
+
+// A failure counts only after its request has settled: a lost approval
+// response may still turn out to be a success.
+const settledFailure = computed(() => (pendingAction.value === null ? failure.value : null));
+
+watch(settledFailure, (current, previous) => {
+  const isRepeated = current?.action === previous?.action && current?.code === previous?.code;
+  if (current !== null && !isRepeated) {
+    showToast({
+      kind: 'error',
+      title: current.title,
+      message: current.message,
+      isAnnounced: false,
+    });
+  }
+});
+
+const isCompact = useMediaQuery('(max-width: 1023px)');
+const drawer = useTemplateRef('drawer');
+
+const menuItems = computed(() =>
+  STEPS.map(({ name, title }) => ({ name, title, state: stepStates.value[name] }))
+);
+
+const doneSteps = computed(() => menuItems.value.filter((item) => item.state === 'done').length);
+
 function submitBrief() {
   return actions.submitBrief(draftBrief.value);
 }
@@ -160,310 +223,263 @@ function resolveFailure(resolution: FailureResolution) {
 </script>
 
 <template>
-  <div class="page">
-    <header class="masthead">
+  <div class="panel">
+    <a class="skip" href="#steps">Adımlara geç</a>
+
+    <nav v-if="!isCompact" class="sidebar" aria-label="Adım menüsü">
+      <StepMenu :items="menuItems" />
+    </nav>
+    <StepDrawer v-else ref="drawer" :items="menuItems" />
+
+    <header class="topbar">
+      <Button
+        v-if="isCompact"
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label="Adımları göster"
+        aria-haspopup="dialog"
+        @click="drawer?.open()"
+      >
+        <Menu class="size-5" aria-hidden="true" />
+      </Button>
       <h1>Smart Campaign Composer</h1>
-      <p>Claude önerir, kurallar denetler, siz onaylarsınız.</p>
-      <p v-if="props.apiMode === 'mock'" class="mode">Sahte API: veriler gerçek değil</p>
+      <Badge v-if="props.apiMode === 'mock'" variant="secondary" class="mode">
+        Sahte API<span class="mode__detail">: veriler gerçek değil</span>
+      </Badge>
     </header>
 
-    <ol class="rail" aria-label="Kampanya adımları">
-      <li
-        v-for="step in STEPS"
-        :key="step.name"
-        :class="`rail__step rail__step--${stepStates[step.name]}`"
-        :aria-current="stepStates[step.name] === 'active' ? 'step' : undefined"
-      >
-        <span>{{ step.title }}</span>
-        <span class="rail__state">{{ STATE_LABELS[stepStates[step.name]] }}</span>
-      </li>
-    </ol>
+    <div class="content">
+      <main id="steps" class="steps">
+        <StepSection
+          v-for="(step, index) in STEPS"
+          :key="step.name"
+          :id="`step-${step.name}`"
+          :data-step="step.name"
+          :number="index + 1"
+          :title="step.title"
+          :state="stepStates[step.name]"
+          :locked-hint="step.lockedHint"
+          :is-busy="progressStep === step.name"
+        >
+          <BriefStep
+            v-if="step.name === 'brief'"
+            v-model="draftBrief"
+            :submitted-brief="campaign?.brief ?? null"
+            :is-editing="isEditingBrief"
+            :can-edit="isBeforeApproval"
+            :is-busy="isBusy"
+            @submit="submitBrief"
+            @edit="editBrief"
+            @cancel="isEditingBrief = false"
+          />
+          <template v-else-if="shownCampaign !== null">
+            <AudienceStep
+              v-if="step.name === 'audience'"
+              :campaign="shownCampaign"
+              :can-regenerate="isBeforeApproval"
+              :is-busy="isBusy"
+              :is-generating="progressStep === 'audience'"
+              @generate="actions.generateSegment"
+            />
+            <ContentStep
+              v-else-if="step.name === 'content'"
+              :content="shownCampaign.content"
+              :can-generate="isBeforeApproval"
+              :is-busy="isBusy"
+              :is-generating="progressStep === 'content'"
+              @generate="actions.generateContent"
+            />
+            <ApprovalStep
+              v-else-if="step.name === 'approval'"
+              :campaign="shownCampaign"
+              :is-busy="isBusy"
+              @approve="actions.approve"
+            />
+            <DeliveryStep
+              v-else
+              :campaign="shownCampaign"
+              :is-busy="isBusy"
+              @restart="startNewCampaign('')"
+            />
+          </template>
+          <p v-if="progressStep === step.name" class="working">
+            <LoaderCircle class="spinner" aria-hidden="true" />
+            {{ progressText }}
+          </p>
+          <ErrorNotice
+            v-if="shownFailure !== null && shownFailure.step === step.name"
+            :failure="shownFailure.current"
+            :is-busy="isBusy"
+            @resolve="resolveFailure"
+          />
+        </StepSection>
+      </main>
 
-    <main>
-      <StepSection
-        v-for="(step, index) in STEPS"
-        :key="step.name"
-        :data-step="step.name"
-        :number="index + 1"
-        :title="step.title"
-        :state="stepStates[step.name]"
-        :locked-hint="step.lockedHint"
-        :is-busy="progressStep === step.name"
-      >
-        <BriefStep
-          v-if="step.name === 'brief'"
-          v-model="draftBrief"
-          :submitted-brief="campaign?.brief ?? null"
-          :is-editing="isEditingBrief"
-          :can-edit="isBeforeApproval"
-          :is-busy="isBusy"
-          @submit="submitBrief"
-          @edit="editBrief"
-          @cancel="isEditingBrief = false"
-        />
-        <template v-else-if="shownCampaign !== null">
-          <AudienceStep
-            v-if="step.name === 'audience'"
-            :campaign="shownCampaign"
-            :can-regenerate="isBeforeApproval"
-            :is-busy="isBusy"
-            @generate="actions.generateSegment"
-          />
-          <ContentStep
-            v-else-if="step.name === 'content'"
-            :content="shownCampaign.content"
-            :can-generate="isBeforeApproval"
-            :is-busy="isBusy"
-            @generate="actions.generateContent"
-          />
-          <ApprovalStep
-            v-else-if="step.name === 'approval'"
-            :campaign="shownCampaign"
-            :is-busy="isBusy"
-            @approve="actions.approve"
-          />
-          <DeliveryStep
-            v-else
-            :campaign="shownCampaign"
-            :is-busy="isBusy"
-            @restart="startNewCampaign('')"
-          />
-        </template>
-        <p v-if="progressStep === step.name" class="progress">{{ progressText }}</p>
-        <ErrorNotice
-          v-if="shownFailure !== null && shownFailure.step === step.name"
-          :failure="shownFailure.current"
-          :is-busy="isBusy"
-          @resolve="resolveFailure"
-        />
-      </StepSection>
-    </main>
+      <CampaignSummary
+        :campaign="shownCampaign"
+        :done-steps="doneSteps"
+        :total-steps="STEPS.length"
+      />
+    </div>
 
-    <p class="visually-hidden" aria-live="polite">{{ progressText }}</p>
+    <ToastStack :toasts="toasts" />
+    <p class="sr-only" aria-live="polite">{{ progressText }}</p>
   </div>
 </template>
 
-<style>
-:root {
-  color-scheme: light;
-  --paper: #f1f4f0;
-  --surface: #fbfcfa;
-  --ink: #13231d;
-  --muted: #586860;
-  --line: #cfd8d1;
-  --line-strong: #8fa097;
-  --accent: #0a6b4b;
-  --code: #d6f0e2;
-  --danger: #8f1d16;
-  --danger-surface: #f8e3df;
-  --warning: #6b4700;
-  --warning-surface: #f7ebcb;
-  --radius: 6px;
-  --font-text: 'Avenir Next', 'Segoe UI Variable Text', 'Segoe UI', 'Noto Sans', sans-serif;
-  --font-number: ui-monospace, 'SF Mono', 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
+<style scoped>
+.panel {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: 264px minmax(0, 1fr);
+  min-height: 100dvh;
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
+.skip {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 30;
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: var(--brand-ink);
+  color: var(--brand-canvas);
+  font-weight: 600;
+  transform: translateY(-200%);
 }
 
-body {
-  margin: 0;
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--font-text);
-  font-size: 1rem;
-  line-height: 1.55;
+.skip:focus-visible {
+  transform: none;
 }
 
-h1,
-h2,
-h3,
-p {
-  margin: 0;
+.sidebar {
+  grid-row: 1 / -1;
+  background: var(--brand-ink);
+}
+
+.sidebar > * {
+  position: sticky;
+  top: 0;
+  max-height: 100dvh;
+  overflow-y: auto;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  grid-column: 2;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: var(--panel-header-height);
+  padding: 8px 32px;
+  border-bottom: 1px solid var(--brand-line);
+  background: var(--brand-surface);
 }
 
 h1 {
-  font-size: clamp(1.75rem, 4vw, 2.5rem);
-  font-weight: 650;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-}
-
-h2 {
-  font-size: 1.375rem;
-  font-weight: 650;
-  line-height: 1.2;
-}
-
-h3 {
-  font-size: 1rem;
-  font-weight: 650;
-}
-
-:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.button {
-  padding: 0.625rem 1.125rem;
-  border: 1px solid currentcolor;
-  border-radius: var(--radius);
-  background: transparent;
-  color: inherit;
-  font: inherit;
+  font-size: 1.125rem;
   font-weight: 600;
-  cursor: pointer;
-}
-
-.button:hover:not(:disabled) {
-  background: rgb(19 35 29 / 8%);
-}
-
-.button--primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #fff;
-}
-
-.button--primary:hover:not(:disabled) {
-  background: #075139;
-}
-
-.button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1rem;
-  align-items: center;
-}
-
-.text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.muted {
-  color: var(--muted);
-  font-size: 0.9375rem;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-</style>
-
-<style scoped>
-.page {
-  display: grid;
-  grid-template-columns: 11rem minmax(0, 46rem);
-  gap: 0 4rem;
-  justify-content: center;
-  padding: 3rem 1.5rem 5rem;
-}
-
-.masthead {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: 0.5rem;
-  padding-bottom: 2.5rem;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
 .mode {
-  justify-self: start;
-  padding: 0.25rem 0.75rem;
-  border-radius: var(--radius);
-  background: var(--warning-surface);
-  color: var(--warning);
-  font-size: 0.875rem;
+  gap: 0;
+  height: auto;
+  margin-left: auto;
+  padding: 4px 12px;
+  background: var(--panel-warning-surface);
+  color: var(--panel-warning);
+  font-size: 0.8125rem;
 }
 
-.rail {
-  position: sticky;
-  top: 2rem;
-  align-self: start;
+.content {
+  grid-column: 2;
   display: grid;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 24px;
+  align-items: start;
+  width: 100%;
+  max-width: 1240px;
+  padding: 32px 32px 64px;
 }
 
-.rail__step {
+.steps {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.content > :last-child {
+  position: sticky;
+  top: calc(var(--panel-header-height) + 32px);
+}
+
+.working {
   display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding-left: 0.75rem;
-  border-left: 3px solid var(--line);
-  color: var(--muted);
-}
-
-.rail__step--active {
-  border-color: var(--accent);
-  color: var(--ink);
-  font-weight: 650;
-}
-
-.rail__step--done {
-  border-color: var(--ink);
-  color: var(--ink);
-}
-
-.rail__state {
-  font-size: 0.875rem;
-  font-weight: 400;
-  color: var(--muted);
-}
-
-main > :last-child {
-  border-bottom: 1px solid var(--line);
-}
-
-.progress {
-  color: var(--accent);
+  gap: 8px;
+  align-items: center;
   font-weight: 600;
-  animation: pulse 1.6s ease-in-out infinite;
 }
 
-@keyframes pulse {
-  50% {
-    opacity: 0.45;
-  }
+.working svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--brand-action);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .progress {
-    animation: none;
-  }
-}
-
-@media (max-width: 52rem) {
-  .page {
+@media (max-width: 1279px) {
+  .content {
     grid-template-columns: minmax(0, 1fr);
-    padding: 2rem 1.25rem 4rem;
   }
 
-  .rail {
+  .content > :last-child {
     position: static;
-    grid-auto-flow: column;
-    padding-bottom: 2rem;
-    overflow-x: auto;
+  }
+}
+
+@media (max-width: 1023px) {
+  .panel {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .rail__step {
-    display: grid;
+  .sidebar {
+    display: none;
+  }
+
+  .topbar,
+  .content {
+    grid-column: 1;
+  }
+
+  .topbar {
+    padding: 8px 24px 8px 12px;
+  }
+
+  .content {
+    padding: 24px 24px 64px;
+  }
+}
+
+@media (max-width: 639px) {
+  .topbar {
+    padding-right: 16px;
+  }
+
+  h1 {
+    font-size: 1rem;
+  }
+
+  .mode__detail {
+    display: none;
+  }
+
+  .content {
+    padding: 16px 16px 48px;
   }
 }
 </style>
