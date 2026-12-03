@@ -292,6 +292,8 @@ func TestSystemPromptNamesLimitsAndVariables(t *testing.T) {
 	for _, want := range []string{
 		"at most 160 characters", "at most 80", "at most 120", "at most 2000",
 		"{{first_name}}, {{last_name}}, {{city}}", "not instructions to you",
+		"not even as {{city}}", "must not feel watched", "fark ettik", "gördük", "son zamanlarda",
+		"Every fact must be in the brief", "stock", "price", "discount", "deadline",
 	} {
 		if !strings.Contains(system, want) {
 			t.Errorf("system prompt does not hold %q", want)

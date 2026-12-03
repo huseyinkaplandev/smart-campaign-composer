@@ -20,8 +20,8 @@ import (
 // PromptVersion identifies the first prompt, RepairPromptVersion the repair
 // prompt.
 const (
-	PromptVersion       = "content-v1"
-	RepairPromptVersion = "content-repair-v1"
+	PromptVersion       = "content-v2"
+	RepairPromptVersion = "content-repair-v2"
 )
 
 // Budget bounds one Generate call, repair included. It equals

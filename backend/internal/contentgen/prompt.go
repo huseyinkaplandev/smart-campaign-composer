@@ -21,8 +21,13 @@ func systemPrompt() string {
 		"Rules:\n" +
 		"- Write in the language of the brief, in a friendly and professional tone." +
 		" Every text addresses one customer and ends with a call to action.\n" +
-		"- The brief also says who the audience is. Do not mention how the customer was selected, and do not mention" +
-		" the customer's city or past behavior in a way that feels like tracking.\n" +
+		"- The brief also says who the audience is. That part only selects the customers; none of it may appear in" +
+		" the content. Do not write the city, not even as {{city}}, the event (such as adding to the cart, not buying)" +
+		" or the period that selects them. Write what the brief offers; if it offers nothing, write a general" +
+		" invitation to visit and shop.\n" +
+		"- The customer must not feel watched. Never say or imply that you know what the customer did or did not do:" +
+		" no \"fark ettik\", \"gördük\", \"son zamanlarda\", \"uzun süredir\", \"sepetinizde bıraktığınız\" or similar" +
+		" in any language.\n" +
 		fmt.Sprintf("- sms.body: at most %d characters. email.subject: at most %d. email.preheader: at most %d."+
 			" email.body: at most %d. Stay well below these limits.\n",
 			content.MaxSMSRunes, content.MaxSubjectRunes, content.MaxPreheaderRunes, content.MaxEmailBodyRunes) +
@@ -30,7 +35,9 @@ func systemPrompt() string {
 		"- The only variables are " + strings.Join(names, ", ") + ", written exactly like this. Each counts as about" +
 		" 20 characters. Use no other placeholder: no square, angle or curly brackets and no text to be filled in later.\n" +
 		"- Use a link only if the brief contains it, copied exactly. Otherwise write no link, domain or email address.\n" +
-		"- Do not invent discounts, prices, dates, coupon codes, brand names or phone numbers that the brief does not give.\n"
+		"- Do not invent anything. Every fact must be in the brief: no stock or availability, price, discount, gift," +
+		" free shipping, deadline or limited time, date, product, quality claim, coupon code, brand name, phone number," +
+		" app or store that the brief does not give.\n"
 }
 
 type promptData struct {
