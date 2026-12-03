@@ -19,7 +19,7 @@ export interface StepMenuItem {
 }
 
 const props = defineProps<{ items: StepMenuItem[] }>();
-const emit = defineEmits<{ navigate: [] }>();
+const emit = defineEmits<{ navigate: [stepName: string] }>();
 
 // Past the last step when no step is active: the whole flow is over.
 const currentStep = computed(() => {
@@ -50,7 +50,7 @@ const currentStep = computed(() => {
         :class="`rail__step rail__step--${item.state}`"
         :aria-current="item.state === 'active' ? 'step' : undefined"
       >
-        <a class="rail__link" :href="`#step-${item.name}`" @click="emit('navigate')">
+        <a class="rail__link" :href="`#step-${item.name}`" @click="emit('navigate', item.name)">
           <StepperIndicator as="span" class="rail__marker" aria-hidden="true">
             <StatusIcon :status="item.state" size="lg" :number="index + 1" />
           </StepperIndicator>
@@ -68,6 +68,7 @@ const currentStep = computed(() => {
         />
       </StepperItem>
     </Stepper>
+    <slot name="history" />
   </div>
 </template>
 

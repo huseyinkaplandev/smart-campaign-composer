@@ -72,7 +72,7 @@ draft ──segment──▶ audience_ready ──content──▶ content_ready
 - **İçerik.** SMS 160, konu 80 karakter; değişken whitelist'i, yer tutucu ve uydurma link kontrolleri vardır. Hiçbir metin kırpılmaz (#63).
 - **Onay.** Tek transaction: kural ve içerik yeniden doğrulanır, izin filtresi uygulanır, her alıcının mesajı render edilip `messages` tablosuna dondurulur (#68, #69). Tablo aynı zamanda kuyruktur (#21).
 - **Gönderim.** Kanal başına saniyede en fazla 100 mesaj, retry dahil (ticker 95/s, #30). Alıcı ve kanal başına tek satır; provider'a her denemede aynı `Idempotency-Key` gider (#14). 429 kanalı duraklatır ve deneme sayısını tüketmez (#31).
-- **Takip.** Arayüz gönderim sürerken iki saniyede bir sorgular (#18). Kampanya kimliği adreste durur, yenilemede aynı kampanya açılır; son 20 kampanya sayfanın altında listelenir (#77).
+- **Takip.** Arayüz gönderim sürerken iki saniyede bir sorgular (#18). Kampanya kimliği adreste durur, yenilemede aynı kampanya açılır. Sol menüde son beş kampanya durur; "Tümünü gör" en yeni 20 kampanyayı ayrı görünümde açar (#77).
 
 ### Ekranlar
 

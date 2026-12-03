@@ -6,6 +6,7 @@ import StepMenu from './StepMenu.vue';
 import type { StepMenuItem } from './StepMenu.vue';
 
 const props = defineProps<{ items: StepMenuItem[]; announcement: string }>();
+const emit = defineEmits<{ navigate: [stepName: string] }>();
 
 const dialog = useTemplateRef('dialog');
 
@@ -22,6 +23,11 @@ function close() {
   dialog.value?.close();
 }
 
+function navigate(stepName: string) {
+  close();
+  emit('navigate', stepName);
+}
+
 // Without this, Tab goes on to the browser's own bars after the last link.
 function keepFocusInside(event: KeyboardEvent) {
   const focusable = [
@@ -36,7 +42,7 @@ function keepFocusInside(event: KeyboardEvent) {
   }
 }
 
-defineExpose({ open });
+defineExpose({ open, close });
 </script>
 
 <template>
@@ -48,7 +54,7 @@ defineExpose({ open });
     @keydown.tab="keepFocusInside"
   >
     <div class="drawer__panel">
-      <StepMenu :items="props.items" @navigate="close">
+      <StepMenu :items="props.items" @navigate="navigate">
         <Button
           type="button"
           variant="ghost"
@@ -60,6 +66,7 @@ defineExpose({ open });
         >
           <AppIcon name="x" size="md" />
         </Button>
+        <template #history><slot name="history" /></template>
       </StepMenu>
       <!-- A modal dialog makes the live regions of the page silent. -->
       <p class="sr-only" aria-live="polite">{{ props.announcement }}</p>

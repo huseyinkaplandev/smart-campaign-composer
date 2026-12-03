@@ -4,7 +4,8 @@ import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import type { ApiMode } from './api';
 import type { CampaignApi, CampaignStatus } from './api/contract';
-import { readCampaignId, writeCampaignId } from './campaign-address';
+import { hrefOf, readAddress, writeAddress } from './campaign-address';
+import type { PageAddress } from './campaign-address';
 import AppIcon from './components/AppIcon.vue';
 import ApprovalStep from './components/ApprovalStep.vue';
 import AudienceStep from './components/AudienceStep.vue';
@@ -15,6 +16,7 @@ import ContentStep from './components/ContentStep.vue';
 import DeliveryStep from './components/DeliveryStep.vue';
 import ErrorNotice from './components/ErrorNotice.vue';
 import InfoHint from './components/InfoHint.vue';
+import MenuHistory from './components/MenuHistory.vue';
 import StepDrawer from './components/StepDrawer.vue';
 import StepMenu from './components/StepMenu.vue';
 import StepProgress from './components/StepProgress.vue';
@@ -38,6 +40,16 @@ const {
   isUnavailable: isHistoryUnavailable,
   refresh: refreshHistory,
 } = useRecentCampaigns(props.api);
+
+// What the page shows; the address always says the same.
+const shownAddress = ref(readAddress());
+
+function goTo(change: Partial<PageAddress>) {
+  shownAddress.value = { ...shownAddress.value, ...change };
+  writeAddress(shownAddress.value);
+}
+
+const allHref = computed(() => hrefOf({ ...shownAddress.value, isHistoryOpen: true }));
 
 const draftBrief = ref('');
 const isEditingBrief = ref(true);
@@ -167,7 +179,7 @@ watch(
   (campaignId) => {
     isEditingBrief.value = campaignId === undefined;
     if (campaignId !== undefined) {
-      writeCampaignId(campaignId);
+      goTo({ campaignId });
     }
   }
 );
@@ -179,7 +191,7 @@ watch(
 );
 
 function openFromAddress() {
-  const campaignId = readCampaignId();
+  const { campaignId } = shownAddress.value;
   return campaignId === null ? undefined : actions.open(campaignId);
 }
 
@@ -240,6 +252,15 @@ const menuItems = computed(() =>
   STEPS.map(({ name, title }) => ({ name, title, state: stepStates.value[name] }))
 );
 
+const menuHistory = computed(() => ({
+  campaigns: recentCampaigns.value,
+  openId: campaign.value?.id ?? null,
+  isBusy: isBusy.value,
+  isUnavailable: isHistoryUnavailable.value,
+  allHref: allHref.value,
+  isAllOpen: shownAddress.value.isHistoryOpen,
+}));
+
 const doneSteps = computed(() => menuItems.value.filter((item) => item.state === 'done').length);
 
 // One region announces the progress and the step that is next.
@@ -261,7 +282,13 @@ const panel = useTemplateRef('panel');
 useFocusGuard(panel);
 useKeyboardInset();
 
-async function focusIn(step: StepName, selector = '') {
+async function focusList() {
+  await nextTick();
+  panel.value?.querySelector<HTMLElement>('#steps')?.focus({ preventScroll: true });
+  document.documentElement.scrollTop = 0;
+}
+
+async function focusIn(step: string, selector = '') {
   await nextTick();
   panel.value?.querySelector<HTMLElement>(`#step-${step} ${selector}`.trim())?.focus();
 }
@@ -328,16 +355,52 @@ function cancelEditing() {
 
 function startNewCampaign(brief: string) {
   actions.reset();
-  writeCampaignId(null);
+  goTo({ campaignId: null, isHistoryOpen: false });
   draftBrief.value = brief;
   void focusIn('brief', 'textarea');
 }
 
 function openCampaign(campaignId: number) {
-  writeCampaignId(campaignId);
+  drawer.value?.close();
+  goTo({ campaignId, isHistoryOpen: false });
   void focusIn('brief');
   return actions.open(campaignId);
 }
+
+function openHistory() {
+  drawer.value?.close();
+  goTo({ isHistoryOpen: true });
+  void refreshHistory();
+  void focusList();
+}
+
+function closeHistory() {
+  goTo({ isHistoryOpen: false });
+  void focusIn('brief');
+}
+
+function leaveHistoryFor(stepName: string) {
+  if (shownAddress.value.isHistoryOpen) {
+    goTo({ isHistoryOpen: false });
+    void focusIn(stepName);
+  }
+}
+
+// The browser went back or forward. A link to a step ends up here too, and
+// changes nothing.
+useEventListener(window, 'popstate', () => {
+  const previous = shownAddress.value;
+  shownAddress.value = readAddress();
+  const { campaignId } = shownAddress.value;
+  if (campaignId === previous.campaignId) {
+    return;
+  }
+  if (campaignId === null) {
+    actions.reset();
+  } else {
+    void actions.open(campaignId);
+  }
+});
 
 function retry() {
   switch (failure.value?.action) {
@@ -370,12 +433,28 @@ function resolveFailure(resolution: FailureResolution) {
 
 <template>
   <div ref="panel" class="panel">
-    <a class="skip" href="#steps">Adımlara geç</a>
+    <a class="skip" href="#steps">
+      {{ shownAddress.isHistoryOpen ? 'Listeye geç' : 'Adımlara geç' }}
+    </a>
 
     <nav v-if="!isCompact" class="sidebar" aria-label="Adım menüsü">
-      <StepMenu :items="menuItems" />
+      <StepMenu :items="menuItems" @navigate="leaveHistoryFor">
+        <template #history>
+          <MenuHistory v-bind="menuHistory" @open="openCampaign" @open-all="openHistory" />
+        </template>
+      </StepMenu>
     </nav>
-    <StepDrawer v-else ref="drawer" :items="menuItems" :announcement="drawerAnnouncement" />
+    <StepDrawer
+      v-else
+      ref="drawer"
+      :items="menuItems"
+      :announcement="drawerAnnouncement"
+      @navigate="leaveHistoryFor"
+    >
+      <template #history>
+        <MenuHistory v-bind="menuHistory" @open="openCampaign" @open-all="openHistory" />
+      </template>
+    </StepDrawer>
 
     <header class="topbar">
       <Button
@@ -408,7 +487,19 @@ function resolveFailure(resolution: FailureResolution) {
       </InfoHint>
     </header>
 
-    <div class="content">
+    <div v-if="shownAddress.isHistoryOpen" class="content">
+      <main id="steps" class="steps" tabindex="-1">
+        <CampaignHistory
+          :campaigns="recentCampaigns"
+          :open-id="campaign?.id ?? null"
+          :is-busy="isBusy"
+          :is-unavailable="isHistoryUnavailable"
+          @open="openCampaign"
+          @close="closeHistory"
+        />
+      </main>
+    </div>
+    <div v-else class="content">
       <main id="steps" class="steps" tabindex="-1">
         <StepSection
           v-for="(step, index) in STEPS"
@@ -477,13 +568,6 @@ function resolveFailure(resolution: FailureResolution) {
             @resolve="resolveFailure"
           />
         </StepSection>
-        <CampaignHistory
-          :campaigns="recentCampaigns"
-          :open-id="campaign?.id ?? null"
-          :is-busy="isBusy"
-          :is-unavailable="isHistoryUnavailable"
-          @open="openCampaign"
-        />
       </main>
 
       <CampaignSummary
@@ -633,7 +717,11 @@ h1 {
   outline-offset: 8px;
 }
 
-.content > :last-child {
+.content > :only-child {
+  grid-column: 1 / -1;
+}
+
+.content > :nth-child(2) {
   position: sticky;
   top: calc(var(--panel-header-height) + 32px);
 }
@@ -643,7 +731,7 @@ h1 {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .content > :last-child {
+  .content > :nth-child(2) {
     position: static;
   }
 }

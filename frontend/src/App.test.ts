@@ -522,12 +522,74 @@ describe('recent campaigns', () => {
       recentWith({ id: 8, status: 'draft', delivery: null }),
       recentWith({ delivery: { sms: failed, email: { ...failed, sent: 10, failed: 0 } } })
     );
-    const [draft, completed] = wrapper.findAll('.history__row').map((row) => row.text());
+    const menuRows = wrapper.findAll('.history__row').map((row) => row.text());
+    expect(menuRows).toEqual(['eski briefTaslak', 'eski briefTamamlandı']);
+
+    await wrapper.get('.history__all').trigger('click');
+    const [draft, completed] = wrapper.findAll('.all__row').map((row) => row.text());
     expect(draft).toContain('Taslak');
     expect(draft).toContain('Henüz gönderilmedi');
     expect(completed).toContain('eski brief');
     expect(completed).toContain('Tamamlandı');
     expect(completed).toContain('SMS 7 / 10, Email 10 / 10 gönderildi, 3 başarısız');
+  });
+
+  it('shows five campaigns in the menu and all of them in the list', async () => {
+    await mountWith(...[17, 16, 15, 14, 13, 12].map((id) => recentWith({ id })));
+    const menuIds = wrapper.findAll('.history__row').map((row) => row.attributes('data-campaign'));
+    expect(menuIds).toEqual(['17', '16', '15', '14', '13']);
+
+    await wrapper.get('.history__all').trigger('click');
+    expect(wrapper.findAll('.all__row')).toHaveLength(6);
+    expect(wrapper.find('[data-step]').exists()).toBe(false);
+    expect(window.location.search).toBe('?view=campaigns');
+  });
+
+  it('opens the list from the address and a campaign from the list', async () => {
+    window.history.replaceState(null, '', '/?view=campaigns');
+    await mountWith(recentWith({}));
+    api.getCampaign.mockResolvedValue(
+      campaignWith({ id: 7, status: 'completed', delivery: deliveryOf(100, 0) })
+    );
+    await wrapper.get('.all__row').trigger('click');
+    await flushPromises();
+    expect(window.location.search).toBe('?campaign=7');
+    expect(step('delivery').text()).toContain('Gönderim tamamlandı.');
+  });
+
+  it('goes back from the list to the campaign that is open', async () => {
+    await mountWith(recentWith({}));
+    await reachContent();
+    await wrapper.get('.history__all').trigger('click');
+    expect(window.location.search).toBe('?campaign=1&view=campaigns');
+    await click('Kampanyaya dön');
+    expect(window.location.search).toBe('?campaign=1');
+    expect(step('content').text()).toContain('SMS metni');
+    expect(api.getCampaign).not.toHaveBeenCalled();
+  });
+
+  it('goes back from the list to an unsent brief', async () => {
+    await mountWith(recentWith({}));
+    await wrapper.get('textarea').setValue('yarım brief');
+    await wrapper.get('.history__all').trigger('click');
+    await click('Brief\'e dön');
+    expect(wrapper.get('textarea').element.value).toBe('yarım brief');
+  });
+
+  it('follows the back and forward buttons of the browser', async () => {
+    await mountWith(recentWith({}));
+    api.getCampaign.mockResolvedValue(campaignWith({ id: 9 }));
+    window.history.pushState(null, '', '/?campaign=9&view=campaigns');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await flushPromises();
+    expect(api.getCampaign).toHaveBeenCalledWith(9);
+    expect(wrapper.findAll('.all__row')).toHaveLength(1);
+
+    window.history.replaceState(null, '', '/');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await flushPromises();
+    expect(wrapper.find('textarea').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain('SMS metni');
   });
 
   it('opens the clicked campaign and writes it into the address', async () => {

@@ -128,11 +128,11 @@ test('the list of past campaigns opens the one that was left', async ({ page }) 
   await expect(step(page, 'brief').locator('textarea')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('campaign')).toBeNull();
 
-  const history = page.getByRole('region', { name: 'Geçmiş kampanyalar' });
-  const row = history.getByRole('button', { name: new RegExp(`No ${campaignId}\\b`) });
+  const history = page.getByRole('navigation').getByRole('region', { name: 'Geçmiş kampanyalar' });
+  expect(await history.getByRole('button').count()).toBeLessThanOrEqual(5);
+  const row = history.locator(`[data-campaign="${campaignId}"]`);
   await expect(row).toContainText(BRIEF.slice(0, 40));
   await expect(row).toContainText('Tamamlandı');
-  await expect(row).toContainText(/SMS [\d.]+ \/ [\d.]+, Email [\d.]+ \/ [\d.]+ gönderildi/);
 
   await row.click();
   await expect(summary).toContainText(`Kampanya no${campaignId}`);
@@ -140,4 +140,35 @@ test('the list of past campaigns opens the one that was left', async ({ page }) 
   expect(await delivery.getByRole('cell').allInnerTexts()).toEqual(counts);
   await expect(row).toHaveAttribute('aria-current', 'true');
   expect(new URL(page.url()).searchParams.get('campaign')).toBe(`${campaignId}`);
+  const campaignAddress = page.url();
+
+  // The list of all campaigns is a view of its own, at any width.
+  for (const { width, height } of [
+    { width: 375, height: 720 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize({ width, height });
+    if (width < 1024) {
+      await page.getByRole('button', { name: 'Adımları göster' }).click();
+    }
+    await page.getByRole('link', { name: 'Tümünü gör' }).click();
+    const list = page.getByRole('main').getByRole('region', { name: 'Geçmiş kampanyalar' });
+    const listRow = list.locator(`[data-campaign="${campaignId}"]`);
+    await expect(listRow).toContainText('Tamamlandı');
+    await expect(listRow).toContainText(/SMS [\d.]+ \/ [\d.]+, Email [\d.]+ \/ [\d.]+ gönderildi/);
+    await expect(page.locator('[data-step]')).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    ).toBeLessThanOrEqual(0);
+
+    await page.reload();
+    await expect(listRow).toBeVisible();
+    await page.goBack();
+    expect(page.url()).toBe(campaignAddress);
+    await expect(delivery.getByText('Gönderim tamamlandı.')).toBeVisible();
+    await page.goForward();
+    await listRow.click();
+    await expect(summary).toContainText(`Kampanya no${campaignId}`);
+    expect(page.url()).toBe(campaignAddress);
+  }
 });
