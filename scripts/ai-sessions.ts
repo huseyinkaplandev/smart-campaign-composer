@@ -36,6 +36,11 @@ export interface IndexRow {
   session: Session;
 }
 
+export interface ManualRecord {
+  file: string;
+  title: string;
+}
+
 const MASK_KINDS: MaskKind[] = [
   'private_key',
   'api_key',
@@ -387,7 +392,11 @@ function formatMinute(timestamp: string | null): string {
   return new Date(timestamp).toISOString().slice(0, 16).replace('T', ' ');
 }
 
-export function renderIndex(rows: IndexRow[], options: MaskOptions): string {
+export function renderIndex(
+  rows: IndexRow[],
+  options: MaskOptions,
+  manualRecords: ManualRecord[] = []
+): string {
   const lines = [
     '# Oturumlar',
     '',
@@ -406,6 +415,10 @@ export function renderIndex(rows: IndexRow[], options: MaskOptions): string {
       `| [${file}](${file}) | ${source} | ${formatMinute(session.start)} | ${title} ` +
         `| ${userCount} | ${toolCount} |`
     );
+  }
+  if (manualRecords.length > 0) {
+    lines.push('', 'Elle eklenen kayıtlar:', '');
+    lines.push(...manualRecords.map(({ file, title }) => `- [${file}](${file}): ${title}`));
   }
   return `${lines.join('\n')}\n`;
 }
@@ -467,6 +480,10 @@ const PROJECT_FOLDERS: [string, string][] = [
   ['scc-frontend', '-Users-Shared-scc-frontend'],
 ];
 const OUTPUT_FOLDER = join(import.meta.dirname, '..', 'ai-sessions');
+// Kept in the folder by hand. The export only links them; the scan reads them.
+const MANUAL_RECORDS: ManualRecord[] = [
+  { file: 'codex-review.md', title: 'İkinci model incelemesi (Codex), prompt ve cevap' },
+];
 const GENERATED_FILE = /^(?:\d{4}-\d{2}-\d{2}|undated)-[0-9a-f]{8}\.md$/;
 
 function loadOptions(): MaskOptions {
@@ -509,7 +526,7 @@ function runExport(): void {
     name: row.file,
     content: renderSession(row.session, options),
   }));
-  outputs.push({ name: 'INDEX.md', content: renderIndex(rows, options) });
+  outputs.push({ name: 'INDEX.md', content: renderIndex(rows, options, MANUAL_RECORDS) });
 
   mkdirSync(OUTPUT_FOLDER, { recursive: true });
   for (const name of readdirSync(OUTPUT_FOLDER).filter((file) => GENERATED_FILE.test(file))) {

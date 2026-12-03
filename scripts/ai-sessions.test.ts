@@ -829,6 +829,20 @@ describe('renderIndex', () => {
     assert.ok(output.includes('Mail [MASKED_EMAIL]'));
     assert.ok(!output.includes('jane@example.com'));
   });
+
+  it('links the manual records below the table', () => {
+    const output = renderIndex([first, second], makeOptions(), [
+      { file: 'review.md', title: 'Second review' },
+    ]);
+    const lines = output.trimEnd().split('\n');
+    assert.equal(lines.at(-1), '- [review.md](review.md): Second review');
+    assert.equal(lines.filter((line) => line.startsWith('|')).length, 4);
+  });
+
+  it('has no manual section without manual records', () => {
+    const output = renderIndex([first, second], makeOptions(), []);
+    assert.ok(output.trimEnd().endsWith('|'));
+  });
 });
 
 describe('scanText', () => {
