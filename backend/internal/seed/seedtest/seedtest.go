@@ -1,6 +1,5 @@
 // Package seedtest holds hand-written reference audience queries over the
-// seeded data. Compiled segment rules are compared against them (D2), and the
-// eval fixtures are built from them (D3).
+// seeded data. Compiled segment rules are compared against them (D2).
 //
 // Every query returns (user id, SMS eligible, email eligible) rows.
 package seedtest

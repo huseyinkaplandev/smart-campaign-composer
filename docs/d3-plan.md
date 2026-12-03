@@ -18,9 +18,9 @@ Her parça kendi başına `make verify` yeşil biter ve tek commit ile kapanır.
 
 Kapsam dışı:
 
-- eval ve gerçek key ile test (sonraki oturum; Parça 2'nin tek gerçek API çağrısı hariç, bkz. 2.0)
+- eval: yapılmadı, yerine smoke script gelecek (DECISIONS #29). Gerçek key ile yalnız Parça 2'deki çağrılar yapıldı.
 - içerik (D4)
-- frontend ekranı (eval oturumunda)
+- frontend ekranı
 
 ## Ortak kurallar (tüm parçalar için)
 
@@ -478,11 +478,11 @@ Brief: "İstanbul'da son 30 günde sepete ürün ekleyip alışveriş yapmayan k
 
 ### Örnek brief, prompt `segment-v2` (2026-12-03, tek çağrı, SDK retry 0)
 
-Eval oturumu olmayacak (kullanıcı kararı), bu yüzden prompt burada değişti: `PromptRules`'a `not_occurred` ve `occurred_without_later` karşılaştırması ve çalışılmış örnek eklendi. DSL'de yalnız iki olay olduğundan örnek whitelist dışı bir çiftle (kitap ödünç alma ve iade) yazıldı; prompt bu adların geçersiz olduğunu söyler, şema enum'u zaten izin vermez.
+Eval yapılmadı (kullanıcı kararı), bu yüzden prompt burada değişti: `PromptRules`'a `not_occurred` ve `occurred_without_later` karşılaştırması ve çalışılmış örnek eklendi. DSL'de yalnız iki olay olduğundan örnek whitelist dışı bir çiftle (kitap ödünç alma ve iade) yazıldı; prompt bu adların geçersiz olduğunu söyler, şema enum'u zaten izin vermez.
 
 - `claude-haiku-5-5`, `end_turn`, 2221 ms, 3558 input / 133 output token. Repair çalışmadı. HTTP 200.
 - Kural: `city eq İstanbul` ve `add_to_cart occurred_without_later purchase 30`. Sayılar 286 / 150 / 179; referansla aynı. **Bir denemede bir tuttu**; bu, sorunun çözüldüğünü göstermez.
-- Açık: `unsupported_criteria`'ya kriter olmayan bir madde geldi: "Kampanya gönderimi (mesaj içeriği ve kanal, kitle kuralı değil)". Önceki denemede liste boştu. Prompt'a bunun için dokunulmadı.
+- **Bilinen kusur, düzeltilmedi:** `unsupported_criteria`'ya kriter olmayan bir madde gelebilir. Örnek: "Kampanya gönderimi (mesaj içeriği ve kanal, kitle kuralı değil)". Validator yalnız biçimi denetler; kullanıcı bunu desteklenmeyen kriter diye görür. Önceki denemede (`segment-v1`) liste boştu. Prompt'a bunun için dokunulmadı.
 
 ### 2.6 Parça 2 dokümanları, kararları, reviewer
 
@@ -490,7 +490,7 @@ Eval oturumu olmayacak (kullanıcı kararı), bu yüzden prompt burada değişti
 - `DECISIONS.md`: model, thinking ve effort seçimi; fallback kapalı; SDK retry ayarı.
 - `DECISIONS.md`: raw_output DB'de tutulur, log'a yazılmaz.
 - `docs/architecture.md`: `llm_calls` yeni kolonlar, repair akışı, 504.
-- `docs/plan.md`: D3 → kalan işler notuyla: eval, frontend, gerçek key.
+- `docs/plan.md`: D3 → kalan işler notuyla: frontend. Eval yapılmadı, yerine smoke script gelecek.
 
 **Reviewer**
 - Stop hook yeşil olunca, commit'ten önce reviewer agent çalıştırılır. Prompt'a şunlar girer:

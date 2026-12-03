@@ -8,11 +8,16 @@
 # Without arguments it checks every tracked file and every untracked file git
 # does not ignore, so node_modules/ stays out. ai-sessions/ is always
 # skipped: raw session transcripts may legitimately contain these characters.
+# A file given as an argument is skipped too when git ignores it.
 use strict;
 use warnings;
 
-my @files = @ARGV;
-if (!@files) {
+# git check-ignore never reports a tracked file. A failure, such as a path
+# outside the repository, is not "ignored", so the file is checked.
+my @files = grep {
+    system('sh', '-c', 'git check-ignore -q -- "$1" 2>/dev/null', 'sh', $_) != 0
+} @ARGV;
+if (!@ARGV) {
     my $root = `git rev-parse --show-toplevel`;
     die "check-invisible: not in a git repository\n" if $? != 0;
     chomp $root;

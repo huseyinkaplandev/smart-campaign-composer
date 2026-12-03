@@ -12,14 +12,14 @@ Core principle: **the LLM proposes, the backend enforces the rules, the human ap
 - `backend/cmd/server` — one binary: `api`, `worker`, `migrate`, `seed` subcommands.
 - `backend/cmd/mockprovider` — mock SMS/email provider.
 - `backend/internal/` — `segment` (DSL validate/compile), `content` (schema, render, limits), `llm` (interface, claude, mock), `campaign` (state machine, approve), `delivery` (queue, limiter, worker), `httpapi`, `store`.
-- `backend/migrations/`, `frontend/` (Vue 3 + Vite + TypeScript), `eval/`.
+- `backend/migrations/`, `frontend/` (Vue 3 + Vite + TypeScript).
 
 ## Commands
 
 - `make up` — `docker compose up` with seed and mock provider.
 - `make test` — backend and frontend tests, mock LLM only.
 - `make verify` — invisible-character, repo guard and security-gate count checks (`scripts/`), gofmt check, go vet, `go test -race` against `postgres-test`, frontend typecheck and tests, `docker compose config`. The Stop hook runs it at the end of every task that changed code.
-- `make eval` — segment eval against the real Claude API. Needs `ANTHROPIC_API_KEY`. Not part of `make test`.
+- No `make eval`: the segment eval was not built (DECISIONS #29). A smoke script will replace it; it does not exist yet.
 - `make e2e` — full compose flow from brief to completed campaign.
 
 ## Invariants
