@@ -116,7 +116,7 @@ draft ──segment──▶ audience_ready ──content──▶ content_ready
    - Her mesaj kanalın ticker'ını bekler (retry'lar dahil).
    - Provider'a `Idempotency-Key: {messages.id}` ile gönderilir.
    - Sonuç yalnız `claim_id` hâlâ bu tura aitse yazılır; DB hatasında yazım yeniden denenir.
-   - 2xx → `sent`.
+   - 200 ve `message_id` → `sent`. Yalnız 200 başarı sayılır; başka bir 2xx geçici hatadır ve 5xx gibi yeniden denenir (DECISIONS #78).
    - 429 → kanal `Retry-After` kadar duraklatılır, mesaj deneme sayısı artmadan `queued`'a döner.
    - 5xx ya da timeout → deneme sayısı artar, backoff + jitter ile `next_attempt_at`.
    - Diğer 4xx ya da deneme sayısı dolarsa → `failed`.

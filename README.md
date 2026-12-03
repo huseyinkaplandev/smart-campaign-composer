@@ -124,12 +124,12 @@ Panelin görünüşü Insider One'ın herkese açık sitesinden okunan değerler
 - Hız sınırı süreç içidir; birden fazla `api` replikası limiti süreç başına uygular (#15, #22).
 - [İkinci modelin (Codex) incelemesinden](ai-sessions/codex-review.md) kalanlar (#78):
   - Onay, ekranda görülen kural sürümüne bağlı değildir; `approve` o anda veritabanında duran kuralı ve içeriği onaylar.
-  - Sağlayıcı istemcisi yalnız 200'ü başarı sayar; başka bir 2xx geçici hata gibi yeniden denenir.
-  - Mock sağlayıcı, daha önce kabul ettiği bir anahtarda da rastgele hata dönebilir.
+  - Sağlayıcı istemcisi yalnız 200'ü başarı sayar; başka bir 2xx (örneğin 202) geçici hata gibi yeniden denenir ve deneme sayısı dolunca `failed` olur.
+  - Mock sağlayıcı, daha önce kabul ettiği bir anahtarda da rastgele hata dönebilir; denemelerin hepsi hata alırsa kabul edilmiş mesaj panelde `failed` görünür.
   - Her zaman doğru olan geçerli bir kural bütün kullanıcıları seçebilir; buna karşı tek engel onaydan önce görülen sayılardır.
   - Aynı telefon iki kullanıcı kaydında olabilir (`phone` tekil değildir) ve o numaraya iki SMS gider.
   - Gelecek tarihli olaylar "son N gün" penceresine girer; pencerenin yalnız alt sınırı vardır.
-  - `Retry-After` altmış saniyede kesilir; provider daha uzun beklemesini istese de kanal bir dakika sonra yeniden dener.
+  - `Retry-After` altmış saniyede kesilir; provider daha uzun beklemesini istese de kanal bir dakika sonra yeniden dener. Aynı partide birden fazla 429 gelirse son yazılan süre geçerlidir; kısa bekleme uzun olanı ezebilir.
 - Her kampanya hem SMS hem e-posta olarak gönderilir; brief'te yalnız SMS yazsa bile kanal seçimi yapılmaz.
 - E-posta düz metin gider; #13'teki HTML template kurulmadı.
 - `api` yeniden yaratılıp adresi değişirse `web` yeniden başlatılana kadar 502 döner.
