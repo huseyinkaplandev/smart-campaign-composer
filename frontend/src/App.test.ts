@@ -228,6 +228,12 @@ describe('campaign flow', () => {
     expect(api.getCampaign).toHaveBeenCalledTimes(1);
   });
 
+  it('shows a spinner while the campaign is being sent', async () => {
+    await reachContent();
+    await click('Onayla ve gönder');
+    expect(step('delivery').find('.status svg.spinner').exists()).toBe(true);
+  });
+
   it('stops polling when the page is closed', async () => {
     await reachContent();
     await click('Onayla ve gönder');

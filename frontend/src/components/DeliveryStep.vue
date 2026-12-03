@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { Progress } from '@/components/ui/progress';
 import type { Campaign, ChannelDelivery } from '../api/contract';
 import { formatNumber, toPercent } from '../format';
+import AppIcon from './AppIcon.vue';
 import InfoHint from './InfoHint.vue';
 import StatusIcon from './StatusIcon.vue';
 import type { Status } from './StatusIcon.vue';

@@ -59,6 +59,7 @@ Dilimlerde yaşanan hatalar. Her satır: ne oldu, neden oldu, şimdi ne yakalıy
 ## Arayüz geri bildirimi
 
 - Metin satırı sınırı bileşenlerin kendi genişlik sınırlarını ezdi. Neden: kural App.vue'da `.steps :deep(...)` ile yazılmıştı, bileşen stilinden daha özgüldü. Önlem: kural `style.css` içinde `@layer base`'e taşındı; layer'daki kural bileşen stilini ezemez. Kural, test edilemez.
+- "Yeni kampanya" tuşu `DeliveryStep.vue`'dan çıkarılırken `AppIcon` import'u da silindi, gönderim sırasındaki spinner kayboldu (reviewer, blocker). Neden: import'un tek kullanıcısı tuş sanıldı; Vue çözülemeyen bileşeni yalnız uyarıyla geçer, typecheck de yakalamadı. Önlem: `App.test.ts` "shows a spinner while the campaign is being sent".
 - Yerleşim değişince iki e2e testi çekmeceyi `navigation` rolüyle aradı ve bulamadı. Neden: menü geniş ekranda `nav`, dar ekranda `dialog`'dur. Önlem: `ui-feedback.spec.ts` rolü genişliğe göre seçer; `make e2e` yakalar.
 - Çekmecedeki odak döngüsü pasif tuşu son öğe sayıyordu; istek sürerken Tab çekmeceden çıkardı (kod okunurken bulundu). Neden: seçici `button` diyordu, pasif tuş odak alamaz. Önlem: `StepDrawer.vue` seçicisi `button:not(:disabled)`. Testi yok. Kural, test edilemez.
 
