@@ -34,3 +34,15 @@ Bilinen sorunlar (bu oturumda bulundu, düzeltilmedi):
 - Arayüzdeki `errors[].code` metinleri Go sabitleriyle otomatik karşılaştırılmaz; yeni kod genel metne düşer.
 - Doğrulama hatası testinde (`errors` asla `null` değil) içerik için boş dizi durumu yok.
 - `frontend` `npm audit` 5 moderate bulgu veriyor (yalnız geliştirme bağımlılıkları; `--omit=dev` ile 0).
+
+Reviewer bir kez koştu: 0 blocker, 1 major. Major (`make e2e` düz `npm ci` koşuyordu; `NODE_ENV=production` olan shell'de Playwright kurulmazdı) düzeltildi. Açık minor'lar:
+- 408'in ve 504 dışı statüyle gelen `timeout_error`'ın zaman aşımı sayılması için repoda resmî kaynak yok. docs-researcher bu oturumda 504 `timeout_error`'ı ve bunun 500 ile de gelebildiğini dokümanda buldu; 408 dokümanda yok, yalnız SDK retry ediyor.
+- Bu eşleme ayrı bir karar olarak değil #66'nın içinde; alternatif ve nedeni yazılmadı.
+- 504 ve 408 testleri `rate_limit_error` gövdeli fixture kullanır; farklı gövdeli 504 ayrıca denenmez.
+- `failure.test.ts`'te 502 + `timeout` durumu çıkarıldı (sözleşme artık yalnız 504 diyor); arayüzün statüye değil koda baktığını gösteren tek test buydu.
+- #74'ün nedeni eksik: `npm ci` yalnız npm paketini indirir, tarayıcıyı `playwright install` indirir.
+- `playwright.config.ts` `WEB_PORT`'u `.env`'den okumaz; `.env`'de farklıysa shell'de de verilmelidir.
+- Her `make e2e` geliştirme veritabanına yaklaşık 15 kampanya yazar; çakışma testinin gönderimi test bitince de sürer, config'teki "campaigns must not share the send rate" notu o test için doğru değil.
+- Arayüzdeki `unknown_mock_scenario` metni gerçekte hiç görünmez; arayüz header'ı göndermez (#57).
+- Reviewer'ın bir bulgusu kabul edilmedi: içerikteki "ücretsiz kargo" uydurma değil, brief'te yazıyor.
+

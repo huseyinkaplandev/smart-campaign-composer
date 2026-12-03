@@ -28,7 +28,7 @@ smoke:
 e2e:
 	LLM_MODE=mock LLM_MOCK_SCENARIO=valid docker compose up -d --build web
 	docker compose restart web
-	cd e2e && npm ci && npx playwright install --only-shell chromium
+	cd e2e && npm ci --include=dev && npx playwright install --only-shell chromium
 	cd e2e && npm run typecheck && npm test
 
 # Uses the local Go and Node toolchains. mkdir is atomic, so a second verify
