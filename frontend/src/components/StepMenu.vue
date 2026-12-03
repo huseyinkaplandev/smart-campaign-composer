@@ -187,6 +187,7 @@ const currentStep = computed(() => {
   content: '';
   transform: scaleY(0);
   transform-origin: top;
+  transition: transform var(--panel-enter-duration) var(--panel-ease);
 }
 
 .rail__step--done .rail__line::after {

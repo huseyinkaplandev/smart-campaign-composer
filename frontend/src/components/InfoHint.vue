@@ -43,6 +43,7 @@ function open() {
           :to="portalTarget"
           :side-offset="4"
           :collision-padding="8"
+          class="enter"
           :class="{ 'tooltip--on-dark': props.isOnDark }"
         >
           {{ props.text }}

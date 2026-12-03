@@ -31,7 +31,7 @@ const props = defineProps<{
           :text="props.lockedHint"
         />
       </CardHeader>
-      <CardContent v-if="props.state !== 'locked'" class="step__body px-6">
+      <CardContent v-if="props.state !== 'locked'" class="step__body enter-children px-6">
         <slot />
       </CardContent>
     </Card>

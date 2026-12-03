@@ -37,6 +37,7 @@
   --panel-shadow: 0 0 0 1px var(--brand-line), 0 1px 1px -0.5px rgb(38 26 40 / 5%),
     0 3px 3px -1.5px rgb(38 26 40 / 5%), 0 6px 6px -3px rgb(38 26 40 / 5%);
   --panel-duration: 180ms;
+  --panel-enter-duration: 220ms;
   --panel-ease: cubic-bezier(0.2, 0, 0, 1);
   --panel-header-height: 64px;
   --panel-font: 'Albert Sans Variable', system-ui, sans-serif;
@@ -153,6 +154,11 @@
     --status-failed: #ff9fb0;
   }
 
+  .enter,
+  .enter-children > * {
+    animation: enter var(--panel-enter-duration) var(--panel-ease);
+  }
+
   .spinner {
     animation: spinner 1s linear infinite;
   }
@@ -160,6 +166,13 @@
   .hint {
     color: var(--brand-muted);
     font-size: 0.875rem;
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
 }
 
