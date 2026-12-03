@@ -4,7 +4,7 @@ import type { Campaign, CampaignApi } from '../api/contract';
 import { describeFailure } from '../failure';
 import type { Failure } from '../failure';
 
-export type CampaignAction = 'create' | 'segment' | 'content' | 'approve';
+export type CampaignAction = 'open' | 'create' | 'segment' | 'content' | 'approve';
 
 export interface ActionFailure extends Failure {
   action: CampaignAction | 'poll';
@@ -119,6 +119,21 @@ export function useCampaign(api: CampaignApi) {
     }
   }
 
+  // Replaces whatever is on the page with a campaign of the server.
+  function open(campaignId: number) {
+    reset();
+    return run(
+      'open',
+      () => api.getCampaign(campaignId),
+      (opened) => {
+        campaign.value = opened;
+        if (opened.status === 'sending') {
+          startPolling(campaignId);
+        }
+      }
+    );
+  }
+
   function generateSegment() {
     const current = campaign.value;
     if (current === null) {
@@ -218,6 +233,7 @@ export function useCampaign(api: CampaignApi) {
     campaign: shallowReadonly(campaign),
     pendingAction: shallowReadonly(pendingAction),
     failure: shallowReadonly(failure),
+    open,
     submitBrief,
     generateSegment,
     generateContent,

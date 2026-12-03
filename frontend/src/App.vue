@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import type { ApiMode } from './api';
 import type { CampaignApi, CampaignStatus } from './api/contract';
+import { readCampaignId, writeCampaignId } from './campaign-address';
 import AppIcon from './components/AppIcon.vue';
 import ApprovalStep from './components/ApprovalStep.vue';
 import AudienceStep from './components/AudienceStep.vue';
@@ -15,6 +16,7 @@ import ErrorNotice from './components/ErrorNotice.vue';
 import InfoHint from './components/InfoHint.vue';
 import StepDrawer from './components/StepDrawer.vue';
 import StepMenu from './components/StepMenu.vue';
+import StepProgress from './components/StepProgress.vue';
 import StepSection from './components/StepSection.vue';
 import type { StepState } from './components/StepSection.vue';
 import ToastStack from './components/ToastStack.vue';
@@ -53,6 +55,7 @@ const STEPS: { name: StepName; title: string; lockedHint: string }[] = [
 ];
 
 const ACTION_STEPS: Record<CampaignAction | 'poll', StepName> = {
+  open: 'brief',
   create: 'brief',
   segment: 'audience',
   content: 'content',
@@ -61,6 +64,7 @@ const ACTION_STEPS: Record<CampaignAction | 'poll', StepName> = {
 };
 
 const PROGRESS_TEXTS: Record<CampaignAction, string> = {
+  open: 'Kampanya yükleniyor…',
   create: 'Kampanya açılıyor…',
   segment: 'Claude kitleyi öneriyor…',
   content: 'Claude SMS ve email metnini yazıyor…',
@@ -68,6 +72,7 @@ const PROGRESS_TEXTS: Record<CampaignAction, string> = {
 };
 
 const SUCCESS_TOASTS: Record<CampaignAction, string | null> = {
+  open: null,
   create: null,
   segment: 'Kitle önerisi hazır',
   content: 'İçerik hazır',
@@ -125,6 +130,9 @@ const shownFailure = computed(() => {
   if (current === null) {
     return null;
   }
+  if (current.action === 'open') {
+    return { step: 'brief', current };
+  }
   if (!isEditingBrief.value) {
     return current.action === 'create' ? null : { step: ACTION_STEPS[current.action], current };
   }
@@ -136,6 +144,12 @@ const shownFailure = computed(() => {
     : null;
 });
 
+const briefErrorId = computed(() =>
+  shownFailure.value?.step === 'brief' && shownFailure.value.current.action !== 'open'
+    ? 'brief-error'
+    : null
+);
+
 const progressStep = computed(() =>
   pendingAction.value === null ? null : ACTION_STEPS[pendingAction.value]
 );
@@ -144,8 +158,18 @@ watch(
   () => campaign.value?.id,
   (campaignId) => {
     isEditingBrief.value = campaignId === undefined;
+    if (campaignId !== undefined) {
+      writeCampaignId(campaignId);
+    }
   }
 );
+
+function openFromAddress() {
+  const campaignId = readCampaignId();
+  return campaignId === null ? undefined : actions.open(campaignId);
+}
+
+void openFromAddress();
 
 const { toasts, show: showToast, dismissLatest: dismissToast } = useToasts();
 
@@ -161,7 +185,11 @@ watch(pendingAction, (current, previous) => {
 
 watch(
   () => campaign.value?.status,
-  (current) => {
+  (current, previous) => {
+    // An opened campaign has ended before, not now.
+    if (previous === undefined) {
+      return;
+    }
     if (current === 'completed') {
       showToast({ kind: 'info', title: 'Gönderim tamamlandı', message: '', isAnnounced: false });
     } else if (current === 'failed') {
@@ -286,12 +314,15 @@ function cancelEditing() {
 
 function startNewCampaign(brief: string) {
   actions.reset();
+  writeCampaignId(null);
   draftBrief.value = brief;
   void focusIn('brief', 'textarea');
 }
 
 function retry() {
   switch (failure.value?.action) {
+    case 'open':
+      return openFromAddress();
     case 'create':
       return submitBrief();
     case 'segment':
@@ -367,8 +398,12 @@ function resolveFailure(resolution: FailureResolution) {
           :locked-hint="step.lockedHint"
           :is-busy="progressStep === step.name"
         >
+          <StepProgress
+            v-if="step.name === 'brief' && pendingAction === 'open'"
+            :text="progressText"
+          />
           <BriefStep
-            v-if="step.name === 'brief'"
+            v-else-if="step.name === 'brief'"
             v-model="draftBrief"
             :submitted-brief="campaign?.brief ?? null"
             :is-editing="isEditingBrief"
@@ -377,7 +412,7 @@ function resolveFailure(resolution: FailureResolution) {
             :progress-text="progressStep === 'brief' ? progressText : null"
             @submit="submitBrief"
             @edit="editBrief"
-            :error-id="shownFailure?.step === 'brief' ? 'brief-error' : null"
+            :error-id="briefErrorId"
             @cancel="cancelEditing"
           />
           <template v-else-if="shownCampaign !== null">

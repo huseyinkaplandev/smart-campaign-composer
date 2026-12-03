@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { step, submitBrief, waitForMockApi } from './helpers';
+import { readCampaignId, reachContent, step, submitBrief, waitForMockApi } from './helpers';
 
 test.beforeAll(async ({ request }) => waitForMockApi(request));
 
@@ -86,4 +86,31 @@ test('mock mode: a permanent note, visible progress and new texts', async ({ pag
     expect(await audienceNumbers.allInnerTexts()).toEqual(numbers);
     expect(await audience.locator('.rule').innerText()).toBe(rule);
   }
+});
+
+test('a refresh brings back the same campaign and its delivery', async ({ page }) => {
+  test.setTimeout(240_000);
+  const campaignId = await readCampaignId(page, () => reachContent(page));
+  const summary = page.getByRole('complementary');
+  const preview = step(page, 'content').locator('.previews');
+  const text = await preview.innerText();
+  expect(new URL(page.url()).searchParams.get('campaign')).toBe(`${campaignId}`);
+
+  await page.reload();
+  await expect(summary).toContainText(`Kampanya no${campaignId}`);
+  await expect(preview).toBeVisible();
+  expect(await preview.innerText()).toBe(text);
+
+  await step(page, 'approval').getByRole('button', { name: 'Onayla ve gönder' }).click();
+  const delivery = step(page, 'delivery');
+  await expect(delivery.getByText('Gönderiliyor.')).toBeVisible();
+  await page.reload();
+  await expect(summary).toContainText(`Kampanya no${campaignId}`);
+  await expect(delivery.getByRole('status')).toBeVisible();
+  await expect(delivery.getByText('Gönderim tamamlandı.')).toBeVisible({ timeout: 180_000 });
+  const counts = await delivery.getByRole('cell').allInnerTexts();
+
+  await page.reload();
+  await expect(delivery.getByText('Gönderim tamamlandı.')).toBeVisible();
+  expect(await delivery.getByRole('cell').allInnerTexts()).toEqual(counts);
 });

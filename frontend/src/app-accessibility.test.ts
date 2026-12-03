@@ -20,6 +20,7 @@ let wrapper: VueWrapper;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+  window.history.replaceState(null, '', '/');
   api = createMockApi({ latencyMs: 100 });
   wrapper = mount(App, { props: { api, apiMode: 'http' }, attachTo: document.body });
 });

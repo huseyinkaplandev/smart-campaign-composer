@@ -122,7 +122,7 @@ draft ──segment──▶ audience_ready ──content──▶ content_ready
    - Diğer 4xx ya da deneme sayısı dolarsa → `failed`.
    - `locked_until`'ı geçmiş `sending` mesajlar açılışta ve 5 saniyede bir `queued`'a döner.
    - Kampanya bitişi her partiden sonra, 5 saniyede bir ve açılışta kontrol edilir (DECISIONS #71).
-7. **Takip.** Durum `sending` iken istemci `GET /api/campaigns/:id`'yi iki saniyede bir sorgular, `completed` ya da `failed` olunca durur. `delivery` sayıları `messages` üzerinde `GROUP BY channel, status` sorgusudur; `sending` mesaj `queued` sayılır, `total = queued + sent + failed`.
+7. **Takip.** Durum `sending` iken istemci `GET /api/campaigns/:id`'yi iki saniyede bir sorgular, `completed` ya da `failed` olunca durur. `delivery` sayıları `messages` üzerinde `GROUP BY channel, status` sorgusudur; `sending` mesaj `queued` sayılır, `total = queued + sent + failed`. Kampanya kimliği adrestedir (`?campaign=<id>`); sayfa yenilenince arayüz aynı uçtan kampanyayı ve gönderim durumunu geri okur.
 
 ## Gönderim zamanlama kuralları
 

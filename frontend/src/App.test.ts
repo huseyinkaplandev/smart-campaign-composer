@@ -72,6 +72,7 @@ let wrapper: VueWrapper;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  window.history.replaceState(null, '', '/');
   api = createStubApi();
   wrapper = mount(App, { props: { api, apiMode: 'http' } });
 });
@@ -419,5 +420,70 @@ describe('model mode', () => {
     wrapper = mount(App, { props: { api, apiMode: 'http' } });
     await flushPromises();
     expect(wrapper.text()).not.toContain('Örnek mod');
+  });
+});
+
+describe('campaign address', () => {
+  async function mountAt(address: string) {
+    window.history.replaceState(null, '', address);
+    wrapper = mount(App, { props: { api, apiMode: 'http' } });
+    await flushPromises();
+  }
+
+  it('puts the campaign into the address and a new campaign takes it out', async () => {
+    api.getCampaign.mockResolvedValue(
+      campaignWith({ status: 'completed', delivery: deliveryOf(100, 0) })
+    );
+    await reachContent();
+    expect(window.location.search).toBe('?campaign=1');
+    await click('Onayla ve gönder');
+    await click('Yeni kampanya');
+    expect(window.location.search).toBe('');
+  });
+
+  it('opens the campaign of the address and keeps following its delivery', async () => {
+    await mountAt('/?campaign=7');
+    expect(api.getCampaign).toHaveBeenCalledWith(7);
+    expect(step('delivery').text()).toContain('Gönderiliyor.');
+    api.getCampaign.mockResolvedValue(
+      campaignWith({ status: 'completed', delivery: deliveryOf(100, 0) })
+    );
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(step('delivery').text()).toContain('Gönderim tamamlandı.');
+  });
+
+  it('does not announce a delivery that ended before the page was opened', async () => {
+    api.getCampaign.mockResolvedValue(
+      campaignWith({ status: 'completed', delivery: deliveryOf(100, 0) })
+    );
+    await mountAt('/?campaign=7');
+    expect(step('delivery').text()).toContain('Gönderim tamamlandı.');
+    expect(wrapper.find('.toast').exists()).toBe(false);
+  });
+
+  it.each(['0', '-1', '1.5', '1e3', 'x', '', '9007199254740993'])(
+    'starts empty for the id "%s"',
+    async (campaignId) => {
+      await mountAt(`/?campaign=${campaignId}`);
+      expect(api.getCampaign).not.toHaveBeenCalled();
+      expect(wrapper.find('textarea').exists()).toBe(true);
+    }
+  );
+
+  it('offers a new campaign when the campaign does not exist', async () => {
+    api.getCampaign.mockRejectedValue(apiError(404, { error: 'campaign_not_found' }));
+    await mountAt('/?campaign=7');
+    expect(step('brief').text()).toContain('Bu kampanya sunucuda yok.');
+    await click('Yeni kampanya başlat');
+    expect(window.location.search).toBe('');
+    expect(step('brief').find('[role="alert"]').exists()).toBe(false);
+  });
+
+  it('can retry when the campaign could not be read', async () => {
+    api.getCampaign.mockRejectedValueOnce(new TransportError('network'));
+    await mountAt('/?campaign=7');
+    expect(step('brief').get('textarea').attributes('aria-invalid')).toBe('false');
+    await click('Tekrar dene');
+    expect(step('delivery').text()).toContain('Gönderiliyor.');
   });
 });
