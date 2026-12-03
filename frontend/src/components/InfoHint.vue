@@ -4,7 +4,7 @@ import { onMounted, ref, useTemplateRef } from 'vue';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import AppIcon from './AppIcon.vue';
 
-const props = defineProps<{ label: string; text: string; isOnDark?: boolean }>();
+const props = defineProps<{ label: string; text: string }>();
 
 const isOpen = ref(false);
 const anchor = useTemplateRef('anchor');
@@ -69,7 +69,6 @@ useEventListener(
         <TooltipTrigger as-child>
           <span
             class="trigger"
-            :class="{ 'trigger--on-dark': props.isOnDark }"
             role="button"
             tabindex="0"
             @pointerdown="startPress"
@@ -86,7 +85,6 @@ useEventListener(
           :side-offset="4"
           :collision-padding="8"
           class="enter max-w-[min(20rem,calc(100vw-1rem))]"
-          :class="{ 'tooltip--on-dark': props.isOnDark }"
         >
           {{ props.text }}
         </TooltipContent>
@@ -117,32 +115,13 @@ useEventListener(
   touch-action: manipulation;
 }
 
-.trigger--on-dark {
-  color: var(--panel-on-dark-muted);
-}
-
 @media (hover: hover) {
   .trigger:hover {
     color: var(--brand-ink);
-  }
-
-  .trigger--on-dark:hover {
-    color: var(--brand-canvas);
   }
 }
 
 .trigger:focus-visible {
   outline-offset: -8px;
-}
-
-.trigger--on-dark:focus-visible {
-  outline-color: var(--brand-mint);
-}
-</style>
-
-<style>
-.tooltip--on-dark {
-  --foreground: var(--brand-canvas);
-  --background: var(--brand-ink);
 }
 </style>

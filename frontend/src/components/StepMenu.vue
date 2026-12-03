@@ -8,8 +8,6 @@ import {
   StepperSeparator,
   StepperTitle,
 } from '@/components/ui/stepper';
-import AppIcon from './AppIcon.vue';
-import InfoHint from './InfoHint.vue';
 import StatusIcon from './StatusIcon.vue';
 import { STEP_STATE_TEXTS } from './StepSection.vue';
 import type { StepState } from './StepSection.vue';
@@ -32,15 +30,7 @@ const currentStep = computed(() => {
 
 <template>
   <div class="menu on-dark">
-    <div class="menu__intro">
-      <span class="menu__mark"><AppIcon name="paper-plane-tilt" size="md" /></span>
-      <InfoHint
-        is-on-dark
-        label="Nasıl çalışır?"
-        text="Claude önerir, kurallar denetler, siz onaylarsınız."
-      />
-      <slot />
-    </div>
+    <slot />
     <Stepper
       as="ol"
       role="list"
@@ -84,27 +74,10 @@ const currentStep = computed(() => {
 <style scoped>
 .menu {
   display: grid;
-  gap: 32px;
+  gap: 8px;
   align-content: start;
-  padding: 24px 16px;
+  padding: 16px;
   color: var(--brand-canvas);
-}
-
-.menu__intro {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 0 12px;
-}
-
-.menu__mark {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--brand-action);
-  color: #fff;
 }
 
 .rail {

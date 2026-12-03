@@ -389,6 +389,11 @@ function resolveFailure(resolution: FailureResolution) {
       >
         <AppIcon name="list" size="md" />
       </Button>
+      <span class="mark"><AppIcon name="paper-plane-tilt" size="md" /></span>
+      <InfoHint
+        label="Nasıl çalışır?"
+        text="Claude önerir, kurallar denetler, siz onaylarsınız."
+      />
       <div class="title">
         <h1>Smart Campaign Composer</h1>
         <p v-if="isMockModel" class="mock-note" role="note">
@@ -569,6 +574,17 @@ h1 {
   min-width: 0;
 }
 
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--brand-action);
+  color: #fff;
+}
+
 .mock-note {
   padding: 4px 12px;
   border-radius: 999px;
@@ -670,6 +686,16 @@ h1 {
 
   h1 {
     font-size: 1rem;
+  }
+
+  .topbar {
+    gap: 8px;
+  }
+
+  .mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
   }
 
   .content {

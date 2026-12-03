@@ -107,7 +107,7 @@ defineExpose({ open });
 }
 
 .drawer__close {
-  margin: -2px -16px -2px auto;
+  margin: 0 0 0 auto;
   color: var(--brand-canvas);
 }
 
