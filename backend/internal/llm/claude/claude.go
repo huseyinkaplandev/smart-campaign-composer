@@ -137,9 +137,20 @@ func (c *Client) failure(ctx context.Context, model string, err error) error {
 		kind = llm.ErrTimeout
 	case errors.As(err, &apiError):
 		status = apiError.StatusCode
+		if isUpstreamTimeout(apiError) {
+			kind = llm.ErrTimeout
+		}
 	}
 	if c.logger != nil {
 		c.logger.WarnContext(ctx, "claude call failed", "model", model, "kind", kind.Error(), "status", status)
 	}
 	return kind
+}
+
+// isUpstreamTimeout reports an answer saying that the API ran out of time
+// itself. timeout_error can come with a status other than 504.
+func isUpstreamTimeout(apiError *anthropic.Error) bool {
+	return apiError.StatusCode == http.StatusGatewayTimeout ||
+		apiError.StatusCode == http.StatusRequestTimeout ||
+		apiError.Type() == anthropic.ErrorTypeTimeoutError
 }

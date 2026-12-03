@@ -161,6 +161,35 @@ func TestCompleteRetriesExactlyAsConfigured(t *testing.T) {
 	})
 }
 
+func TestUpstreamTimeoutStatusesAreTimeouts(t *testing.T) {
+	tests := []struct {
+		name       string
+		status     int
+		fixture    string
+		maxRetries int
+	}{
+		{"504 with no retry", http.StatusGatewayTimeout, "error-429", 0},
+		{"504 with one retry", http.StatusGatewayTimeout, "error-429", 1},
+		{"408 with no retry", http.StatusRequestTimeout, "error-429", 0},
+		{"408 with one retry", http.StatusRequestTimeout, "error-429", 1},
+		{"500 that names a timeout", http.StatusInternalServerError, "error-timeout", 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fake := newFakeAPI(t, respond(t, test.status, test.fixture))
+			config := fake.config()
+			config.MaxRetries = test.maxRetries
+			_, err := New(config, nil).Complete(context.Background(), sampleRequest())
+			if !errors.Is(err, llm.ErrTimeout) || errors.Is(err, llm.ErrUnavailable) {
+				t.Fatalf("error = %v, want ErrTimeout and not ErrUnavailable", err)
+			}
+			if got, want := len(fake.recorded()), test.maxRetries+1; got != want {
+				t.Fatalf("API was called %d times, want %d", got, want)
+			}
+		})
+	}
+}
+
 func TestCompleteTransportFailures(t *testing.T) {
 	t.Run("slow server times out per attempt", func(t *testing.T) {
 		fake := newFakeAPI(t, hang)

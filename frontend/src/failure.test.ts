@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError, TransportError } from './api/contract';
 import type { ApiErrorBody } from './api/contract';
-import { describeFailure } from './failure';
+import { describeFailure, describeIssue } from './failure';
 
 const issues = [{ path: '$.sms.body', code: 'too_long', message: 'too long' }];
 
 const cases: [number, ApiErrorBody, string][] = [
   [400, { error: 'invalid_body' }, 'input'],
+  [400, { error: 'unknown_mock_scenario' }, 'input'],
   [422, { error: 'brief_empty' }, 'input'],
   [422, { error: 'brief_too_long' }, 'input'],
   [422, { error: 'brief_invalid' }, 'input'],
@@ -64,8 +65,8 @@ describe('describeFailure', () => {
     }
   );
 
-  it.each([502, 504])('shows a timeout as a timeout with status %i', (status) => {
-    const failure = describeFailure(new ApiError(status, { error: 'timeout' }));
+  it('shows a timeout as a timeout', () => {
+    const failure = describeFailure(new ApiError(504, { error: 'timeout' }));
     expect(failure.title).toContain('zaman aşımına uğradı');
     expect(failure).toMatchObject({ resolution: 'retry', isOutcomeUnknown: true });
   });
@@ -78,5 +79,48 @@ describe('describeFailure', () => {
 
   it('does not hide programming errors', () => {
     expect(() => describeFailure(new RangeError('bug'))).toThrow('bug');
+  });
+});
+
+const ISSUE_CODES = [
+  'duplicate_key',
+  'empty',
+  'empty_group',
+  'invalid_character',
+  'invalid_json',
+  'invalid_type',
+  'invalid_utf8',
+  'invalid_value',
+  'missing_key',
+  'out_of_range',
+  'outcome_mismatch',
+  'root_not_group',
+  'too_deep',
+  'too_large',
+  'too_long',
+  'too_many_conditions',
+  'too_many_values',
+  'trailing_data',
+  'unfilled_placeholder',
+  'unknown_attribute',
+  'unknown_city',
+  'unknown_event',
+  'unknown_key',
+  'unknown_link',
+  'unknown_node',
+  'unknown_operator',
+  'unknown_variable',
+];
+
+describe('describeIssue', () => {
+  it('has its own text for every code of the contract', () => {
+    const texts = ISSUE_CODES.map(describeIssue);
+    expect(new Set(texts).size).toBe(ISSUE_CODES.length);
+    expect(texts).not.toContain(describeIssue('not_in_the_contract'));
+    expect(texts.filter((text) => ISSUE_CODES.includes(text))).toEqual([]);
+  });
+
+  it.each(['not_in_the_contract', 'constructor', 'toString'])('has a fallback for %s', (code) => {
+    expect(describeIssue(code)).toBe('Değer kabul edilmedi.');
   });
 });

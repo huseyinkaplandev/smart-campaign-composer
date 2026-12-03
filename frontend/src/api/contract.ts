@@ -83,6 +83,7 @@ export interface ValidationIssue {
 
 export type PlainErrorCode =
   | 'invalid_body'
+  | 'unknown_mock_scenario'
   | 'campaign_not_found'
   | 'internal_error'
   | 'brief_empty'

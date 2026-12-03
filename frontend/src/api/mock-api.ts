@@ -43,6 +43,7 @@ const MESSAGES_PER_SECOND = 95;
 
 const PLAIN_ERROR_STATUS: Record<PlainErrorCode, number> = {
   invalid_body: 400,
+  unknown_mock_scenario: 400,
   campaign_not_found: 404,
   campaign_status_conflict: 409,
   brief_empty: 422,

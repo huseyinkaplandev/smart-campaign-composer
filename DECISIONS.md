@@ -329,7 +329,7 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Neden:** Kullanıcı sonucu beğenmeyince yeniden dener. LLM saniyeler sürer; kilit altında çağrı satırı ve bağlantıyı bekletir. Sınır: aynı kampanyaya eşzamanlı iki üretimde son yazan kalır.
 
 ### 57. Mock senaryosu istek başına header ile seçilir
-- **Karar:** `LLM_MODE=mock` iken `X-LLM-Mock-Scenario` header'ı o isteğin senaryosunu seçer; bilinmeyen ad 400. Claude modda header hiç okunmaz. Varsayılan `LLM_MOCK_SCENARIO`. İçerik senaryoları: `content_too_long`, `empty_field`, `unknown_variable`, `unfilled_placeholder`, `invented_link`; yalnız öbür çağrıya ait bir senaryo `valid` gibi davranır, böylece tek header tüm akışta kullanılabilir. 400 `unknown_mock_scenario` API sözleşmesinde yoktur; yalnız mock modda, header'ı gönderen araç görür.
+- **Karar:** `LLM_MODE=mock` iken `X-LLM-Mock-Scenario` header'ı o isteğin senaryosunu seçer; bilinmeyen ad 400. Claude modda header hiç okunmaz. Varsayılan `LLM_MOCK_SCENARIO`. İçerik senaryoları: `content_too_long`, `empty_field`, `unknown_variable`, `unfilled_placeholder`, `invented_link`; yalnız öbür çağrıya ait bir senaryo `valid` gibi davranır, böylece tek header tüm akışta kullanılabilir. 400 `unknown_mock_scenario` sözleşmede "yalnız mock modda" diye durur; onu header'ı gönderen araç görür, arayüz header göndermez.
 - **Alternatif:** Yalnız env ile seçmek; senaryoyu brief metninden anlamak.
 - **Neden:** Arayüz ve e2e hata yollarını api'yi yeniden başlatmadan gösterebilir. Brief'ten seçmek test davranışını kullanıcı verisine bağlardı. Üretimde istemci davranışı seçemez; bunu bir security gate testi sabitler.
 
@@ -374,7 +374,7 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Neden:** API sözleşmesinde düzenleme yok; beğenilmeyen içerik yeniden üretilir, kural da öyle (#6). Önceki çıktılar denetim için `llm_calls`'ta durur (#61).
 
 ### 66. Backend dondurulmuş API sözleşmesine uyar
-- **Karar:** Kaynak `frontend-flow` dalındaki `docs/api-contract.md`'dir. Uyum için değişenler: geçersiz ya da büyük gövde 413 yerine 400 `invalid_body`; `POST /api/campaigns` gövde sınırı 8 KiB yerine 64 KiB, böylece 2000 karakteri aşan brief 422 `brief_too_long` alır (64 KiB üstü gövde 400); create ve get 504 dönmez, DB hatası ya da istek iptali 500 `internal_error`'dır. `GET /api/campaigns/{id}` tüm alanları her durumda döner; `delivery` onay gelene kadar `null`.
+- **Karar:** Kaynak `docs/api-contract.md`'dir. Model zaman aşımı her yerde 504 `timeout`'tur, Claude'un kendi zaman aşımı yanıtı (504, 408 ya da `timeout_error`) dahil. `errors` hiçbir zaman `null` değildir. Uyum için değişenler: geçersiz ya da büyük gövde 413 yerine 400 `invalid_body`; `POST /api/campaigns` gövde sınırı 8 KiB yerine 64 KiB, böylece 2000 karakteri aşan brief 422 `brief_too_long` alır (64 KiB üstü gövde 400); create ve get 504 dönmez, DB hatası ya da istek iptali 500 `internal_error`'dır. `GET /api/campaigns/{id}` tüm alanları her durumda döner; `delivery` onay gelene kadar `null`.
 - **Alternatif:** Sözleşmeyi backend'in eski kodlarına göre genişletmek.
 - **Neden:** Frontend bu sözleşmeye göre yazıldı; tek kaynak olmazsa iki taraf ayrışır. `POST /api/segments/count` sözleşmede yoktur, davranışı değişmedi.
 

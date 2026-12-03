@@ -223,7 +223,7 @@ func writeSegmentError(writer http.ResponseWriter, logger *slog.Logger, id int64
 		writeError(writer, http.StatusConflict, "campaign_status_conflict")
 	case errors.As(err, &invalid):
 		writeJSON(writer, http.StatusUnprocessableEntity,
-			invalidSegmentResponse{Error: "segment_invalid", Errors: invalid.Errors})
+			invalidSegmentResponse{Error: "segment_invalid", Errors: nonNil(invalid.Errors)})
 	case errors.As(err, &needsCriteria):
 		writeJSON(writer, http.StatusUnprocessableEntity, needsCriteriaErrorResponse{
 			Error:               "brief_needs_criteria",
@@ -272,9 +272,10 @@ func writeLogged(writer http.ResponseWriter, logger *slog.Logger, status int, co
 	writeError(writer, status, code)
 }
 
-func nonNil(criteria []string) []string {
-	if criteria == nil {
-		return []string{}
+// nonNil makes a nil slice encode as [] instead of null.
+func nonNil[Item any](items []Item) []Item {
+	if items == nil {
+		return []Item{}
 	}
-	return criteria
+	return items
 }

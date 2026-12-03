@@ -129,7 +129,7 @@ func writeContentError(writer http.ResponseWriter, logger *slog.Logger, id int64
 		writeError(writer, http.StatusConflict, "campaign_status_conflict")
 	case errors.As(err, &invalid):
 		writeJSON(writer, http.StatusUnprocessableEntity,
-			invalidContentResponse{Error: "content_invalid", Errors: invalid.Errors})
+			invalidContentResponse{Error: "content_invalid", Errors: nonNil(invalid.Errors)})
 	case errors.Is(err, contentgen.ErrRefusal):
 		writeError(writer, http.StatusBadGateway, "llm_refusal")
 	case errors.Is(err, contentgen.ErrMaxTokens):

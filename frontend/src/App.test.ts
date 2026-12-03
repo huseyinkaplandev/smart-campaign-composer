@@ -321,7 +321,8 @@ describe('errors', () => {
       })
     );
     await click('İçeriği yeniden üret');
-    expect(step('content').text()).toContain('172 of 160');
+    expect(step('content').text()).toContain('Metin izin verilen uzunluğu aşıyor.');
+    expect(step('content').text()).not.toContain('172 of 160');
     expect(step('content').text()).toContain('SMS metni');
   });
 

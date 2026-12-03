@@ -4,6 +4,7 @@ Frontend ve backend bu dosyaya göre yazılır. Frontend tipleri `frontend/src/a
 
 ```
 All error bodies: {"error":"<code>"} plus the extra fields named below.
+errors is always an array, empty or not, never null. The frontend shows its own text for errors[].code; message is for logs and tools.
 Any endpoint: 400 invalid_body (unreadable or too large; POST /api/campaigns takes 64 KiB), 404 campaign_not_found, 500 internal_error.
 
 Status values: draft, audience_ready, content_ready, sending, completed, failed.
@@ -19,14 +20,15 @@ POST /api/campaigns/{id}/segment
   422 {"error":"brief_needs_criteria", "reason":"too_vague"|"everyone", "unsupported_criteria": string[]}
   409 campaign_status_conflict
   502 llm_refusal | llm_max_tokens | llm_unavailable
-  502 or 504 timeout (clients read the code, not the status)
+  504 timeout
+  400 unknown_mock_scenario (mock mode only: the X-LLM-Mock-Scenario header names no scenario)
 
 POST /api/campaigns/{id}/content
   allowed in audience_ready, content_ready (regenerates)
   200 {"campaign_id", "status": "content_ready", "sms": {"body": string}, "email": {"subject": string, "preheader": string, "body": string}}
   422 {"error":"content_invalid", "errors":[{"path","code","message"}]}; status does not change
   texts are templates: {{first_name}}, {{last_name}}, {{city}}; the backend fills them per recipient
-  409 campaign_status_conflict; 502 and 504 as above
+  409 campaign_status_conflict; 502, 504 and 400 unknown_mock_scenario as above
 
 POST /api/campaigns/{id}/approve
   allowed only in content_ready; a second call returns 409
@@ -53,6 +55,8 @@ Sözleşmenin ilk metni şu konularda boş ya da kararlarla çelişkiliydi; ekle
 - `audience_empty`: iki kanalda da uygun alıcı yok.
 - `email.preheader` (DECISIONS #13).
 - `failed` durumunun tanımı ve `delivery` sayılarının toplamı.
-- `timeout`: 502 ya da 504 ile gelebilir, arayüz yalnız koda bakar. `main` dalındaki handler'lar (`6780695`) hâlâ 504 dönüyor.
+- `timeout`: model zaman aşımı her yerde 504'tür; modelin kendi zaman aşımı yanıtı (`timeout_error`) da buna girer. Arayüz yine koda bakar, çünkü proxy'nin 504'ü bu gövdeyi taşımaz.
 - `invalid_body`: gövde sınırı (DECISIONS #66). Proxy'nin kendi 413 yanıtı da arayüzde bu hata olarak gösterilir.
 - İçerik şablondur (DECISIONS #12): arayüz yer tutucuları örnek bir alıcıyla gösterir, karakteri şablondan sayar. Backend ise sınırı fallback değerleriyle doldurulmuş metne uygular.
+- `errors` hiçbir yanıtta `null` olmaz. `errors[].code` değerleri: `duplicate_key`, `empty`, `empty_group`, `invalid_character`, `invalid_json`, `invalid_type`, `invalid_utf8`, `invalid_value`, `missing_key`, `out_of_range`, `outcome_mismatch`, `root_not_group`, `too_deep`, `too_large`, `too_long`, `too_many_conditions`, `too_many_values`, `trailing_data`, `unfilled_placeholder`, `unknown_attribute`, `unknown_city`, `unknown_event`, `unknown_key`, `unknown_link`, `unknown_node`, `unknown_operator`, `unknown_variable`. `message` İngilizcedir ve çevrilmez; arayüz koda göre Türkçe metin gösterir, tanımadığı kodda genel bir metne döner.
+- `unknown_mock_scenario`: yalnız mock modda, header'ı gönderen araç görür (DECISIONS #57).

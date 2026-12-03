@@ -31,6 +31,41 @@ const KIND_TITLES: Record<FailureKind, string> = {
   conflict: 'Kampanya çakışması',
 };
 
+// The codes of errors[].code in docs/api-contract.md.
+const ISSUE_MESSAGES = new Map([
+  ['duplicate_key', 'Aynı alan birden çok kez yazılmış.'],
+  ['empty', 'Alan boş bırakılmış.'],
+  ['empty_group', 'Koşul grubu boş.'],
+  ['invalid_character', 'Kabul edilmeyen bir karakter var.'],
+  ['invalid_json', 'Modelin yanıtı geçerli JSON değil.'],
+  ['invalid_type', 'Değerin türü yanlış.'],
+  ['invalid_utf8', 'Metin geçerli UTF-8 değil.'],
+  ['invalid_value', 'Değer geçersiz.'],
+  ['missing_key', 'Zorunlu bir alan eksik.'],
+  ['out_of_range', 'Değer izin verilen aralığın dışında.'],
+  ['outcome_mismatch', 'Sonuç ile kural birbiriyle uyuşmuyor.'],
+  ['root_not_group', 'Kural bir koşul grubuyla başlamıyor.'],
+  ['too_deep', 'Kural çok fazla iç içe geçmiş.'],
+  ['too_large', 'Kural izin verilen boyutu aşıyor.'],
+  ['too_long', 'Metin izin verilen uzunluğu aşıyor.'],
+  ['too_many_conditions', 'Kuralda çok fazla koşul var.'],
+  ['too_many_values', 'Koşulda çok fazla değer var.'],
+  ['trailing_data', 'JSON\'dan sonra fazladan veri var.'],
+  ['unfilled_placeholder', 'Doldurulmamış bir yer tutucu var.'],
+  ['unknown_attribute', 'Bilinmeyen bir kullanıcı özelliği var.'],
+  ['unknown_city', 'Şehir listede yok.'],
+  ['unknown_event', 'Bilinmeyen bir olay var.'],
+  ['unknown_key', 'Bilinmeyen bir alan var.'],
+  ['unknown_link', 'Brief\'te geçmeyen bir bağlantı var.'],
+  ['unknown_node', 'Kuralda tanınmayan bir öğe var.'],
+  ['unknown_operator', 'Bilinmeyen bir işleç var.'],
+  ['unknown_variable', 'Bilinmeyen bir değişken var.'],
+]);
+
+export function describeIssue(code: string) {
+  return ISSUE_MESSAGES.get(code) ?? 'Değer kabul edilmedi.';
+}
+
 const SERVER_TITLE = 'Sunucu yanıt veremedi, tekrar deneyin';
 
 function describeBody(body: ApiErrorBody): FailureText {
@@ -41,6 +76,8 @@ function describeBody(body: ApiErrorBody): FailureText {
         message: 'Sunucu isteği okuyamadı ya da istek çok büyük. Brief\'i kısaltıp yeniden gönderin.',
         resolution: 'none',
       };
+    case 'unknown_mock_scenario':
+      return { kind: 'input', message: 'Mock senaryosu tanınmıyor.', resolution: 'none' };
     case 'brief_empty':
       return { kind: 'input', message: 'Brief boş olamaz.', resolution: 'none' };
     case 'brief_too_long':

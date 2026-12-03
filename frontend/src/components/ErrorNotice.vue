@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
+import { describeIssue } from '../failure';
 import type { Failure, FailureResolution } from '../failure';
 import AppIcon from './AppIcon.vue';
 import StatusIcon from './StatusIcon.vue';
@@ -30,7 +31,7 @@ const actionLabel = computed(() =>
     <p>{{ props.failure.message }}</p>
     <ul v-if="props.failure.issues.length > 0">
       <li v-for="(issue, index) in props.failure.issues" :key="index">
-        <code>{{ issue.path }}</code> {{ issue.message }} <code>{{ issue.code }}</code>
+        <code>{{ issue.path }}</code> {{ describeIssue(issue.code) }} <code>{{ issue.code }}</code>
       </li>
     </ul>
     <template v-if="props.failure.unsupportedCriteria.length > 0">

@@ -1,0 +1,9 @@
+{
+  "_fixture": "handwritten",
+  "type": "error",
+  "error": {
+    "type": "timeout_error",
+    "message": "ERROR-BODY-MARKER"
+  },
+  "request_id": "req_handwritten"
+}

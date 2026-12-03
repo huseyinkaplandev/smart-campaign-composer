@@ -82,10 +82,10 @@ draft ──segment──▶ audience_ready ──content──▶ content_ready
      - 400 `unknown_mock_scenario` (yalnız mock modda)
      - 404 `campaign_not_found`
      - 409 `campaign_status_conflict`
-     - 422 `segment_invalid` + `errors: [{path, code, message}]`. `$` ile başlayan yol kuralın içi, `proposal` ile başlayan yol kuralı taşıyan zarftır.
+     - 422 `segment_invalid` + `errors: [{path, code, message}]` (hiçbir zaman `null` değil). `$` ile başlayan yol kuralın içi, `proposal` ile başlayan yol kuralı taşıyan zarftır.
      - 422 `brief_needs_criteria` + `reason: too_vague|everyone` + `unsupported_criteria`
      - 502 `llm_refusal` | `llm_max_tokens` | `llm_unavailable`
-     - 504 `timeout`
+     - 504 `timeout`; modelin kendi zaman aşımı yanıtı (504, 408 ya da `timeout_error`) dahil
      - 500 `internal_error`
    - Handler süresi 60 saniye. `LLM_MODE=mock` iken `X-LLM-Mock-Scenario` header'ı o isteğin mock senaryosunu seçer; claude modda header okunmaz.
    - Çağrı ve repair birlikte 50 saniyelik tek bir bütçeyi paylaşır; süre dolarsa 504 `timeout` (DECISIONS #58). Repair'de de önce `stop_reason`'a bakılır; repair çıktısı da geçersizse 422 `segment_invalid`, hata listesi son çıktınındır. `llm_calls` satırı yazılamazsa 500.

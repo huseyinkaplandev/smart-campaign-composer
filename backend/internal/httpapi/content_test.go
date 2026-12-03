@@ -21,6 +21,8 @@ import (
 	"smart-campaign-composer/backend/internal/contentgen"
 	"smart-campaign-composer/backend/internal/llm"
 	"smart-campaign-composer/backend/internal/llm/mock"
+	"smart-campaign-composer/backend/internal/segment"
+	"smart-campaign-composer/backend/internal/segmentgen"
 	"smart-campaign-composer/backend/internal/store/storetest"
 )
 
@@ -413,6 +415,53 @@ func TestOneScenarioHeaderServesBothEndpoints(t *testing.T) {
 	}
 	if recorder := postContent(router, idText(id), string(mock.ScenarioUnknownCity)); recorder.Code != http.StatusOK {
 		t.Fatalf("content status = %d; body %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestValidationErrorsAreNeverNull(t *testing.T) {
+	tests := []struct {
+		name     string
+		endpoint string
+		err      error
+		code     string
+	}{
+		{"segment nil errors", "segment", &segmentgen.ErrInvalid{}, "segment_invalid"},
+		{"segment empty errors", "segment", &segmentgen.ErrInvalid{Errors: []segment.Error{}}, "segment_invalid"},
+		{"segment wrapped nil errors", "segment", fmt.Errorf("generate: %w", &segmentgen.ErrInvalid{}), "segment_invalid"},
+		{
+			"segment wrapped empty errors", "segment",
+			fmt.Errorf("generate: %w", &segmentgen.ErrInvalid{Errors: []segment.Error{}}), "segment_invalid",
+		},
+		{"content nil errors", "content", &contentgen.ErrInvalid{}, "content_invalid"},
+		{"content wrapped nil errors", "content", fmt.Errorf("generate: %w", &contentgen.ErrInvalid{}), "content_invalid"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			database := storetest.NewDB(t)
+			id := insertCampaign(t, database.Pool, sampleBrief)
+			var recorder *httptest.ResponseRecorder
+			switch test.endpoint {
+			case "segment":
+				router := newTestRouter(database.Pool, &fakeSegmenter{err: test.err}, llm.ModeMock, nil)
+				recorder = postSegment(router, idText(id), "")
+			case "content":
+				markAudienceReady(t, database.Pool, id)
+				router := newContentRouter(database.Pool, &fakeComposer{err: test.err}, llm.ModeMock, nil)
+				recorder = postContent(router, idText(id), "")
+			default:
+				t.Fatalf("unknown endpoint %q", test.endpoint)
+			}
+			if recorder.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("status = %d, want 422; body %s", recorder.Code, recorder.Body.String())
+			}
+			requireKeys(t, recorder.Body.String(), "error", "errors")
+			if got := rawField(t, recorder, "error"); got != `"`+test.code+`"` {
+				t.Fatalf("error = %s, want %q; body %s", got, test.code, recorder.Body.String())
+			}
+			if got := rawField(t, recorder, "errors"); got != "[]" {
+				t.Fatalf("errors = %s, want []; body %s", got, recorder.Body.String())
+			}
+		})
 	}
 }
 
