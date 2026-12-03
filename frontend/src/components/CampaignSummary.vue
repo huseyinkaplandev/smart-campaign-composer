@@ -3,19 +3,11 @@ import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
-import type { Campaign, CampaignStatus } from '../api/contract';
+import type { Campaign } from '../api/contract';
 import { formatNumber, toPercent } from '../format';
+import { STATUS_LABELS } from '../status-labels';
 
 const props = defineProps<{ campaign: Campaign | null; doneSteps: number; totalSteps: number }>();
-
-const STATUS_LABELS: Record<CampaignStatus, string> = {
-  draft: 'Taslak',
-  audience_ready: 'Kitle hazır',
-  content_ready: 'Onay bekliyor',
-  sending: 'Gönderiliyor',
-  completed: 'Tamamlandı',
-  failed: 'Başarısız',
-};
 
 const rows = computed(() => {
   const { campaign } = props;

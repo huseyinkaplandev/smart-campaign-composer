@@ -86,6 +86,11 @@ valid='X-LLM-Mock-Scenario: valid'
 call 'get draft' 200 GET "$campaign"
 check 'get draft' 'not_approved and .status == "draft" and no_audience and .content == null'
 
+call 'recent campaigns' 200 GET /api/campaigns/recent
+check 'recent campaigns' 'keys_are(["campaigns"]) and (.campaigns[0]
+  | keys_are(["id", "brief_start", "status", "created_at", "delivery"])
+  and .id == $id and .status == "draft" and (.brief_start | text) and (.created_at | text) and .delivery == null)'
+
 call 'content without an audience' 409 POST "$campaign/content" -H "$valid"
 check_error 'content without an audience' campaign_status_conflict
 

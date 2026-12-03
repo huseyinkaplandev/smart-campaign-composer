@@ -75,6 +75,18 @@ export interface Campaign {
   delivery: CampaignDelivery | null;
 }
 
+export interface RecentCampaign {
+  id: number;
+  brief_start: string;
+  status: CampaignStatus;
+  created_at: string;
+  delivery: CampaignDelivery | null;
+}
+
+export interface RecentCampaignsResponse {
+  campaigns: RecentCampaign[];
+}
+
 export interface ValidationIssue {
   path: string;
   code: string;
@@ -108,6 +120,8 @@ export type ApiErrorBody =
   | { error: 'recipient_overflow'; overflow_count: number };
 
 export const BRIEF_MAX_CHARACTERS = 2000;
+export const BRIEF_START_CHARACTERS = 80;
+export const RECENT_CAMPAIGN_LIMIT = 20;
 export const POLL_INTERVAL_MS = 2000;
 
 export type LlmMode = 'mock' | 'claude';
@@ -123,6 +137,7 @@ export interface CampaignApi {
   generateContent(campaignId: number): Promise<ContentResponse>;
   approveCampaign(campaignId: number): Promise<ApproveResponse>;
   getCampaign(campaignId: number): Promise<Campaign>;
+  listRecentCampaigns(): Promise<RecentCampaignsResponse>;
 }
 
 // An error response that follows the contract.

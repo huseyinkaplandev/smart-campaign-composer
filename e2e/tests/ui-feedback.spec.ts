@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { readCampaignId, reachContent, step, submitBrief, waitForMockApi } from './helpers';
+import { BRIEF, readCampaignId, reachContent, step, submitBrief, waitForMockApi } from './helpers';
 
 test.beforeAll(async ({ request }) => waitForMockApi(request));
 
@@ -113,4 +113,31 @@ test('a refresh brings back the same campaign and its delivery', async ({ page }
   await page.reload();
   await expect(delivery.getByText('Gönderim tamamlandı.')).toBeVisible();
   expect(await delivery.getByRole('cell').allInnerTexts()).toEqual(counts);
+});
+
+test('the list of past campaigns opens the one that was left', async ({ page }) => {
+  test.setTimeout(240_000);
+  const campaignId = await readCampaignId(page, () => reachContent(page));
+  const summary = page.getByRole('complementary');
+  const delivery = step(page, 'delivery');
+  await step(page, 'approval').getByRole('button', { name: 'Onayla ve gönder' }).click();
+  await expect(delivery.getByText('Gönderim tamamlandı.')).toBeVisible({ timeout: 180_000 });
+  const counts = await delivery.getByRole('cell').allInnerTexts();
+
+  await delivery.getByRole('button', { name: 'Yeni kampanya' }).click();
+  await expect(step(page, 'brief').locator('textarea')).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('campaign')).toBeNull();
+
+  const history = page.getByRole('region', { name: 'Geçmiş kampanyalar' });
+  const row = history.getByRole('button', { name: new RegExp(`No ${campaignId}\\b`) });
+  await expect(row).toContainText(BRIEF.slice(0, 40));
+  await expect(row).toContainText('Tamamlandı');
+  await expect(row).toContainText(/SMS [\d.]+ \/ [\d.]+, Email [\d.]+ \/ [\d.]+ gönderildi/);
+
+  await row.click();
+  await expect(summary).toContainText(`Kampanya no${campaignId}`);
+  await expect(delivery.getByText('Gönderim tamamlandı.')).toBeVisible();
+  expect(await delivery.getByRole('cell').allInnerTexts()).toEqual(counts);
+  await expect(row).toHaveAttribute('aria-current', 'true');
+  expect(new URL(page.url()).searchParams.get('campaign')).toBe(`${campaignId}`);
 });

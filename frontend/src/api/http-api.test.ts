@@ -91,6 +91,29 @@ describe('HTTP API', () => {
     );
   });
 
+  it('reads the recent campaigns and rejects a list that drifts from the contract', async () => {
+    const recent = {
+      id: 5,
+      brief_start: 'kitle',
+      status: 'sending',
+      created_at: '2026-12-03T10:00:00Z',
+      delivery: { sms: channel, email: channel },
+    };
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { campaigns: [recent] }));
+    await expect(createHttpApi().listRecentCampaigns()).resolves.toEqual({ campaigns: [recent] });
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/campaigns/recent');
+    for (const body of [
+      { campaigns: null },
+      { campaigns: [{ ...recent, status: 'cancelled' }] },
+      { campaigns: [{ ...recent, delivery: { sms: channel } }] },
+    ]) {
+      fetchMock.mockResolvedValueOnce(jsonResponse(200, body));
+      await expect(createHttpApi().listRecentCampaigns()).rejects.toEqual(
+        new TransportError('unexpected_response')
+      );
+    }
+  });
+
   it.each([
     ['null', 'getCampaign', null],
     ['an empty object', 'generateSegment', {}],

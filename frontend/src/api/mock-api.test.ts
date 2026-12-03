@@ -171,4 +171,18 @@ describe('mock API', () => {
       body: { error: 'recipient_overflow', overflow_count: 12 },
     });
   });
+
+  it('lists the newest campaigns first, with a short brief and the message counts', async () => {
+    const { api, id, advance } = await approvedCampaign(`  uzun\n${'ş'.repeat(80)}`);
+    advance(60_000);
+    const second = await api.createCampaign('ikinci');
+    const { campaigns } = await api.listRecentCampaigns();
+    expect(campaigns.map((campaign) => campaign.id)).toEqual([second.id, id]);
+    expect(campaigns[0]).toMatchObject({ brief_start: 'ikinci', status: 'draft', delivery: null });
+    expect(campaigns[1]).toMatchObject({
+      brief_start: `uzun ${'ş'.repeat(75)}…`,
+      status: 'completed',
+      delivery: (await api.getCampaign(id)).delivery,
+    });
+  });
 });

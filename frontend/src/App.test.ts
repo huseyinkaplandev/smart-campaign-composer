@@ -8,6 +8,7 @@ import type {
   Campaign,
   CampaignApi,
   ContentResponse,
+  RecentCampaign,
   SegmentResponse,
 } from './api/contract';
 
@@ -54,6 +55,9 @@ function deliveryOf(sent: number, queued: number) {
 function createStubApi() {
   return {
     getMode: vi.fn<CampaignApi['getMode']>(async () => ({ llm_mode: 'claude' })),
+    listRecentCampaigns: vi.fn<CampaignApi['listRecentCampaigns']>(async () => ({
+      campaigns: [],
+    })),
     createCampaign: vi.fn<CampaignApi['createCampaign']>(async () => ({ id: 1, status: 'draft' })),
     generateSegment: vi.fn<CampaignApi['generateSegment']>(async () => segment),
     generateContent: vi.fn<CampaignApi['generateContent']>(async () => content),
@@ -485,5 +489,89 @@ describe('campaign address', () => {
     expect(step('brief').get('textarea').attributes('aria-invalid')).toBe('false');
     await click('Tekrar dene');
     expect(step('delivery').text()).toContain('Gönderiliyor.');
+  });
+});
+
+describe('recent campaigns', () => {
+  function recentWith(overrides: Partial<RecentCampaign>): RecentCampaign {
+    return {
+      id: 7,
+      brief_start: 'eski brief',
+      status: 'completed',
+      created_at: '2026-12-03T10:00:00Z',
+      delivery: deliveryOf(100, 0),
+      ...overrides,
+    };
+  }
+
+  async function mountWith(...campaigns: RecentCampaign[]) {
+    wrapper.unmount();
+    api.listRecentCampaigns.mockResolvedValue({ campaigns });
+    wrapper = mount(App, { props: { api, apiMode: 'http' } });
+    await flushPromises();
+  }
+
+  it('stays hidden without campaigns', async () => {
+    await mountWith();
+    expect(wrapper.find('.history').exists()).toBe(false);
+  });
+
+  it('shows the start of the brief, the status and the sent messages', async () => {
+    const failed = { total: 10, queued: 0, sent: 7, failed: 3 };
+    await mountWith(
+      recentWith({ id: 8, status: 'draft', delivery: null }),
+      recentWith({ delivery: { sms: failed, email: { ...failed, sent: 10, failed: 0 } } })
+    );
+    const [draft, completed] = wrapper.findAll('.history__row').map((row) => row.text());
+    expect(draft).toContain('Taslak');
+    expect(draft).toContain('Henüz gönderilmedi');
+    expect(completed).toContain('eski brief');
+    expect(completed).toContain('Tamamlandı');
+    expect(completed).toContain('SMS 7 / 10, Email 10 / 10 gönderildi, 3 başarısız');
+  });
+
+  it('opens the clicked campaign and writes it into the address', async () => {
+    await mountWith(recentWith({}));
+    api.getCampaign.mockResolvedValue(
+      campaignWith({ id: 7, status: 'completed', delivery: deliveryOf(100, 0) })
+    );
+    await wrapper.get('.history__row').trigger('click');
+    await flushPromises();
+    expect(api.getCampaign).toHaveBeenCalledWith(7);
+    expect(window.location.search).toBe('?campaign=7');
+    expect(step('delivery').text()).toContain('Gönderim tamamlandı.');
+    expect(wrapper.get('.history__row').attributes('aria-current')).toBe('true');
+  });
+
+  it('is read again when a campaign is created and when its status changes', async () => {
+    await mountWith();
+    api.listRecentCampaigns.mockClear();
+    await submitBrief();
+    expect(api.listRecentCampaigns).toHaveBeenCalledTimes(2);
+  });
+
+  it('follows a campaign that is being sent in the background', async () => {
+    await mountWith(recentWith({ status: 'sending', delivery: deliveryOf(40, 60) }));
+    api.listRecentCampaigns.mockResolvedValue({ campaigns: [recentWith({})] });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(wrapper.get('.history__row').text()).toContain('Tamamlandı');
+    api.listRecentCampaigns.mockClear();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(api.listRecentCampaigns).not.toHaveBeenCalled();
+  });
+
+  it('disables the rows while a request runs', async () => {
+    await mountWith(recentWith({}));
+    api.createCampaign.mockReturnValue(new Promise(() => {}));
+    await submitBrief();
+    expect(wrapper.get('.history__row').attributes('disabled')).toBeDefined();
+  });
+
+  it('says so when the list cannot be read and keeps the last one', async () => {
+    await mountWith(recentWith({}));
+    api.listRecentCampaigns.mockRejectedValue(new TransportError('network'));
+    await submitBrief();
+    expect(wrapper.get('.history').text()).toContain('Liste şu an güncellenemiyor.');
+    expect(wrapper.findAll('.history__row')).toHaveLength(1);
   });
 });

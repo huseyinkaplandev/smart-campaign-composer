@@ -9,6 +9,7 @@ import AppIcon from './components/AppIcon.vue';
 import ApprovalStep from './components/ApprovalStep.vue';
 import AudienceStep from './components/AudienceStep.vue';
 import BriefStep from './components/BriefStep.vue';
+import CampaignHistory from './components/CampaignHistory.vue';
 import CampaignSummary from './components/CampaignSummary.vue';
 import ContentStep from './components/ContentStep.vue';
 import DeliveryStep from './components/DeliveryStep.vue';
@@ -24,12 +25,19 @@ import { useCampaign } from './composables/use-campaign';
 import type { CampaignAction } from './composables/use-campaign';
 import { useFocusGuard } from './composables/use-focus-guard';
 import { useKeyboardInset } from './composables/use-keyboard-inset';
+import { useRecentCampaigns } from './composables/use-recent-campaigns';
 import { useToasts } from './composables/use-toasts';
 import type { FailureResolution } from './failure';
 
 const props = defineProps<{ api: CampaignApi; apiMode: ApiMode }>();
 
 const { campaign, pendingAction, failure, ...actions } = useCampaign(props.api);
+
+const {
+  recentCampaigns,
+  isUnavailable: isHistoryUnavailable,
+  refresh: refreshHistory,
+} = useRecentCampaigns(props.api);
 
 const draftBrief = ref('');
 const isEditingBrief = ref(true);
@@ -162,6 +170,12 @@ watch(
       writeCampaignId(campaignId);
     }
   }
+);
+
+watch(
+  () => [campaign.value?.id, campaign.value?.status],
+  () => void refreshHistory(),
+  { immediate: true }
 );
 
 function openFromAddress() {
@@ -319,6 +333,12 @@ function startNewCampaign(brief: string) {
   void focusIn('brief', 'textarea');
 }
 
+function openCampaign(campaignId: number) {
+  writeCampaignId(campaignId);
+  void focusIn('brief');
+  return actions.open(campaignId);
+}
+
 function retry() {
   switch (failure.value?.action) {
     case 'open':
@@ -454,6 +474,13 @@ function resolveFailure(resolution: FailureResolution) {
             @resolve="resolveFailure"
           />
         </StepSection>
+        <CampaignHistory
+          :campaigns="recentCampaigns"
+          :open-id="campaign?.id ?? null"
+          :is-busy="isBusy"
+          :is-unavailable="isHistoryUnavailable"
+          @open="openCampaign"
+        />
       </main>
 
       <CampaignSummary

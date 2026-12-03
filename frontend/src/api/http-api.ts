@@ -7,6 +7,7 @@ import {
   isCreateCampaignResponse,
   isErrorBody,
   isModeResponse,
+  isRecentCampaignsResponse,
   isSegmentResponse,
 } from './response-guards';
 
@@ -72,5 +73,7 @@ export function createHttpApi(): CampaignApi {
     approveCampaign: (campaignId) =>
       request('POST', `/api/campaigns/${campaignId}/approve`, isApproveResponse),
     getCampaign: (campaignId) => request('GET', `/api/campaigns/${campaignId}`, isCampaign),
+    listRecentCampaigns: () =>
+      request('GET', '/api/campaigns/recent', isRecentCampaignsResponse),
   };
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -80,6 +81,16 @@ type ChannelCounts struct {
 	Failed int64 `json:"failed"`
 }
 
+// deliveryCounts is the FROM item d with the message counts of campaign c.
+const deliveryCounts = `LATERAL (
+    SELECT count(*) FILTER (WHERE channel = 'sms' AND m.status IN ('queued', 'sending')) AS sms_queued,
+           count(*) FILTER (WHERE channel = 'sms' AND m.status = 'sent') AS sms_sent,
+           count(*) FILTER (WHERE channel = 'sms' AND m.status = 'failed') AS sms_failed,
+           count(*) FILTER (WHERE channel = 'email' AND m.status IN ('queued', 'sending')) AS email_queued,
+           count(*) FILTER (WHERE channel = 'email' AND m.status = 'sent') AS email_sent,
+           count(*) FILTER (WHERE channel = 'email' AND m.status = 'failed') AS email_failed
+    FROM messages m WHERE m.campaign_id = c.id) d`
+
 // Create inserts a draft campaign.
 func Create(ctx context.Context, pool *pgxpool.Pool, brief string) (Campaign, error) {
 	created := Campaign{Brief: brief}
@@ -118,14 +129,7 @@ func GetDetail(ctx context.Context, pool *pgxpool.Pool, id int64) (Detail, error
 		        t.sms_body, t.email_subject, t.email_preheader, t.email_body,
 		        d.sms_queued, d.sms_sent, d.sms_failed, d.email_queued, d.email_sent, d.email_failed
 		 FROM campaigns c LEFT JOIN campaign_contents t ON t.campaign_id = c.id,
-		 LATERAL (
-		     SELECT count(*) FILTER (WHERE channel = 'sms' AND m.status IN ('queued', 'sending')) AS sms_queued,
-		            count(*) FILTER (WHERE channel = 'sms' AND m.status = 'sent') AS sms_sent,
-		            count(*) FILTER (WHERE channel = 'sms' AND m.status = 'failed') AS sms_failed,
-		            count(*) FILTER (WHERE channel = 'email' AND m.status IN ('queued', 'sending')) AS email_queued,
-		            count(*) FILTER (WHERE channel = 'email' AND m.status = 'sent') AS email_sent,
-		            count(*) FILTER (WHERE channel = 'email' AND m.status = 'failed') AS email_failed
-		     FROM messages m WHERE m.campaign_id = c.id) d
+		 `+deliveryCounts+`
 		 WHERE c.id = $1`, id).
 		Scan(&found.Brief, &found.Status, &rule, &criteria,
 			&found.Matched, &found.SMSEligible, &found.EmailEligible,
@@ -150,13 +154,58 @@ func GetDetail(ctx context.Context, pool *pgxpool.Pool, id int64) (Detail, error
 			Email: content.Email{Subject: *subject, Preheader: *preheader, Body: *emailBody},
 		}
 	}
-	switch found.Status {
-	case StatusSending, StatusCompleted, StatusFailed:
-		delivery.SMS.Total = delivery.SMS.Queued + delivery.SMS.Sent + delivery.SMS.Failed
-		delivery.Email.Total = delivery.Email.Queued + delivery.Email.Sent + delivery.Email.Failed
-		found.Delivery = &delivery
-	}
+	found.Delivery = approvedDelivery(found.Status, delivery)
 	return found, nil
+}
+
+// RecentLimit is the most campaigns ListRecent returns.
+const RecentLimit = 20
+
+// Summary is one line of the campaign list. Delivery is nil until the campaign
+// is approved.
+type Summary struct {
+	Campaign
+	CreatedAt time.Time
+	Delivery  *Delivery
+}
+
+// ListRecent returns the newest RecentLimit campaigns, newest first, with
+// their message counts. The slice is empty, not nil, without campaigns.
+func ListRecent(ctx context.Context, pool *pgxpool.Pool) ([]Summary, error) {
+	rows, err := pool.Query(ctx,
+		`SELECT c.id, c.brief, c.status, c.created_at,
+		        d.sms_queued, d.sms_sent, d.sms_failed, d.email_queued, d.email_sent, d.email_failed
+		 FROM (SELECT id, brief, status, created_at FROM campaigns
+		       ORDER BY created_at DESC, id DESC LIMIT $1) c,
+		 `+deliveryCounts+`
+		 ORDER BY c.created_at DESC, c.id DESC`, RecentLimit)
+	if err != nil {
+		return nil, fmt.Errorf("list recent campaigns: %w", err)
+	}
+	summaries, err := pgx.AppendRows([]Summary{}, rows, func(row pgx.CollectableRow) (Summary, error) {
+		var found Summary
+		var counts Delivery
+		err := row.Scan(&found.ID, &found.Brief, &found.Status, &found.CreatedAt,
+			&counts.SMS.Queued, &counts.SMS.Sent, &counts.SMS.Failed,
+			&counts.Email.Queued, &counts.Email.Sent, &counts.Email.Failed)
+		found.Delivery = approvedDelivery(found.Status, counts)
+		return found, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list recent campaigns: %w", err)
+	}
+	return summaries, nil
+}
+
+// approvedDelivery adds the totals, or returns nil before the approval.
+func approvedDelivery(status Status, counts Delivery) *Delivery {
+	switch status {
+	case StatusSending, StatusCompleted, StatusFailed:
+		counts.SMS.Total = counts.SMS.Queued + counts.SMS.Sent + counts.SMS.Failed
+		counts.Email.Total = counts.Email.Queued + counts.Email.Sent + counts.Email.Failed
+		return &counts
+	}
+	return nil
 }
 
 // SaveSegment writes the rule, the unsupported criteria and the counts,

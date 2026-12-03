@@ -8,6 +8,7 @@ import type {
   ContentResponse,
   CreateCampaignResponse,
   ModeResponse,
+  RecentCampaignsResponse,
   SegmentResponse,
 } from './contract';
 
@@ -122,6 +123,21 @@ export function isCampaign(value: unknown): value is Campaign {
     isNullOr(value.content, isContent) &&
     isNullOr(value.delivery, isDelivery)
   );
+}
+
+function isRecentCampaign(value: unknown) {
+  return (
+    isObject(value) &&
+    isNumber(value.id) &&
+    isString(value.brief_start) &&
+    STATUSES.some((status) => status === value.status) &&
+    isString(value.created_at) &&
+    isNullOr(value.delivery, isDelivery)
+  );
+}
+
+export function isRecentCampaignsResponse(value: unknown): value is RecentCampaignsResponse {
+  return isObject(value) && isArrayOf(value.campaigns, isRecentCampaign);
 }
 
 export function isErrorBody(value: unknown): value is ApiErrorBody {

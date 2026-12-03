@@ -1,4 +1,9 @@
-import { ApiError, BRIEF_MAX_CHARACTERS } from './contract';
+import {
+  ApiError,
+  BRIEF_MAX_CHARACTERS,
+  BRIEF_START_CHARACTERS,
+  RECENT_CAMPAIGN_LIMIT,
+} from './contract';
 import type {
   ApiErrorBody,
   Campaign,
@@ -34,6 +39,7 @@ interface StoredCampaign {
   smsEligible: number | null;
   emailEligible: number | null;
   content: CampaignContent | null;
+  createdAt: number;
   approvedAt: number | null;
 }
 
@@ -138,6 +144,12 @@ function requireStatus(campaign: StoredCampaign, allowed: CampaignStatus[]) {
   }
 }
 
+function briefStart(brief: string) {
+  const characters = [...brief.trim().replace(/\s+/g, ' ')];
+  const start = characters.slice(0, BRIEF_START_CHARACTERS).join('');
+  return characters.length > BRIEF_START_CHARACTERS ? `${start.trimEnd()}…` : start;
+}
+
 function channelProgress(total: number, elapsedMs: number, allFail: boolean): ChannelDelivery {
   const processed = Math.min(total, Math.floor((elapsedMs / 1000) * MESSAGES_PER_SECOND));
   const failed = allFail ? processed : Math.floor(processed / 50);
@@ -199,6 +211,7 @@ export function createMockApi({ latencyMs = 900, now = Date.now }: MockOptions =
         smsEligible: null,
         emailEligible: null,
         content: null,
+        createdAt: now(),
         approvedAt: null,
       });
       return { id, status: 'draft' };
@@ -270,6 +283,25 @@ export function createMockApi({ latencyMs = 900, now = Date.now }: MockOptions =
         email_eligible: campaign.emailEligible,
         content: structuredClone(campaign.content),
         delivery,
+      };
+    },
+
+    async listRecentCampaigns() {
+      await wait();
+      return {
+        campaigns: [...campaigns.values()]
+          .sort((left, right) => right.id - left.id)
+          .slice(0, RECENT_CAMPAIGN_LIMIT)
+          .map((campaign) => {
+            const delivery = currentDelivery(campaign);
+            return {
+              id: campaign.id,
+              brief_start: briefStart(campaign.brief),
+              status: campaign.status,
+              created_at: new Date(campaign.createdAt).toISOString(),
+              delivery,
+            };
+          }),
       };
     },
   };

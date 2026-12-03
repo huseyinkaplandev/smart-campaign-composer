@@ -57,6 +57,9 @@ function createStubApi() {
       status: 'sending',
     })),
     getCampaign: vi.fn<CampaignApi['getCampaign']>(async () => sending),
+    listRecentCampaigns: vi.fn<CampaignApi['listRecentCampaigns']>(async () => ({
+      campaigns: [],
+    })),
   };
 }
 

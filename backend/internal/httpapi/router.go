@@ -41,6 +41,7 @@ func NewRouter(dependencies Dependencies) http.Handler {
 	mux.Handle("GET /api/mode", newModeHandler(dependencies.LLMMode))
 	mux.Handle("POST /api/segments/count", newSegmentCountHandler(dependencies.Pool, dependencies.Logger))
 	mux.Handle("POST /api/campaigns", newCampaignCreateHandler(dependencies.Pool, dependencies.Logger))
+	mux.Handle("GET /api/campaigns/recent", newCampaignRecentHandler(dependencies.Pool, dependencies.Logger))
 	mux.Handle("GET /api/campaigns/{id}", newCampaignGetHandler(dependencies.Pool, dependencies.Logger))
 	mux.Handle("POST /api/campaigns/{id}/segment", newCampaignSegmentHandler(dependencies))
 	mux.Handle("POST /api/campaigns/{id}/content", newCampaignContentHandler(dependencies))

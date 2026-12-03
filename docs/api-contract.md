@@ -40,6 +40,11 @@ POST /api/campaigns/{id}/approve
   422 audience_empty (no eligible recipient on either channel); status stays content_ready
   409 campaign_status_conflict
 
+GET /api/campaigns/recent
+  the newest 20 campaigns, newest first; an empty list is [], never null
+  200 {"campaigns": [{"id", "brief_start": string, "status", "created_at": RFC 3339 string, "delivery": as in GET /api/campaigns/{id}}]}
+  brief_start is the brief on one line, cut to 80 characters plus "…" when it is longer
+
 GET /api/campaigns/{id}
   200 {"id", "brief", "status", "rule": object|null, "unsupported_criteria": string[], "matched": number|null, "sms_eligible": number|null, "email_eligible": number|null,
        "content": {"sms": {"body"}, "email": {"subject","preheader","body"}} | null,
@@ -58,6 +63,7 @@ Sözleşmenin ilk metni şu konularda boş ya da kararlarla çelişkiliydi; ekle
 - `audience_empty`: iki kanalda da uygun alıcı yok.
 - `email.preheader` (DECISIONS #13).
 - `failed` durumunun tanımı ve `delivery` sayılarının toplamı.
+- `GET /api/campaigns/recent` (DECISIONS #77): geçmiş kampanya listesi. Liste yolu `GET /api/campaigns` değildir; o yol yalnız POST kabul eder ve testle 405'e sabittir.
 - `GET /api/mode` (DECISIONS #77): arayüz mock modu kalıcı bir notla gösterir; yanıt alınamazsa not gösterilmez.
 - `timeout`: model zaman aşımı her yerde 504'tür; modelin kendi zaman aşımı yanıtı (`timeout_error`) da buna girer. Arayüz yine koda bakar, çünkü proxy'nin 504'ü bu gövdeyi taşımaz.
 - `invalid_body`: gövde sınırı (DECISIONS #66). Proxy'nin kendi 413 yanıtı da arayüzde bu hata olarak gösterilir.
