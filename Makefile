@@ -2,7 +2,7 @@ TEST_DB_PORT ?= 5433
 TEST_DATABASE_URL ?= postgres://test:test@localhost:$(TEST_DB_PORT)/test?sslmode=disable
 COMPOSE_TEST = docker compose --profile test
 
-.PHONY: up test smoke verify verify-steps test-db
+.PHONY: up test smoke e2e verify verify-steps test-db
 
 VERIFY_LOCK = .verify.lock
 
@@ -19,6 +19,17 @@ test: test-db
 smoke:
 	LLM_MODE=mock LLM_MOCK_SCENARIO=valid docker compose up -d --build api
 	scripts/smoke.sh
+
+# Starts the whole system in mock mode, whatever .env says, and drives the real
+# page with Playwright until a campaign completes. Not part of verify. Needs
+# Docker and Node; downloads a headless Chromium once. Leaves the api running in
+# mock mode. The restart is needed because nginx resolves the api address only
+# when it starts, and a recreated api may get another one.
+e2e:
+	LLM_MODE=mock LLM_MOCK_SCENARIO=valid docker compose up -d --build web
+	docker compose restart web
+	cd e2e && npm ci && npx playwright install --only-shell chromium
+	cd e2e && npm run typecheck && npm test
 
 # Uses the local Go and Node toolchains. mkdir is atomic, so a second verify
 # waits here instead of sharing node_modules and the test database. The holder

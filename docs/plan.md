@@ -23,4 +23,13 @@ Durum değerleri: `bekliyor`, `devam ediyor`, `tamam`.
 
 **D4 notu:** Base: bfd8db77d797067864252b530d806a3aefcd8bff. Sözleşme `docs/api-contract.md` (#66). Testleri kullanıcının isteğiyle ana oturum yazdı, test-writer ve mutasyon denemesi yok; bu dilim #52'nin istisnasıdır (reviewer, minor: #52'ye yazılmadı). `scripts/smoke.sh` `jq` yoksa bunu söylemez, "answer does not match the contract" der (reviewer, minor; açık). Modele kitle kuralı gönderilmez, yalnız brief gider. İçerik prompt'u bir kez sıkılaştırıldı (`content-v2`); gerçek API'de tek denemede tam tutmadı: şehir, "fark ettik" ve uydurma stok gitti, ama metinde "alışverişinizi tamamlamak" ve "tekrar aramızda görmek" kaldı (açık; validator bunu göremez, #62).
 
-**Arayüz birleştirme notu:** Base: 53470673443719ac4d9a412f020be8e4670ff3e5. Oturum `frontend-flow` dalını `main`e alır ve gerçek backend ile uçtan uca çalıştırır; yeni özellik, yeniden tasarım ve refactor yok.
+**Arayüz birleştirme notu:** Base: 53470673443719ac4d9a412f020be8e4670ff3e5. Oturum `frontend-flow` dalını `main`e alır ve gerçek backend ile uçtan uca çalıştırır; yeni özellik, yeniden tasarım ve refactor yok. Uçtan uca test `make e2e`'dir (DECISIONS #74).
+
+Bilinen sorunlar (bu oturumda bulundu, düzeltilmedi):
+- nginx `api` adresini yalnız açılışta çözer. `api` yeniden yaratılıp IP'si değişirse `web` yeniden başlatılana kadar 502 döner; `make e2e` bu yüzden `web`'i yeniden başlatır, `make smoke` ve elle `docker compose up api` başlatmaz.
+- `api` durmuşken proxy hemen hata vermez, bağlantı zaman aşımını bekler (10 saniyede yanıt gelmedi).
+- `llm_calls` yazımı zaman aşımına uğrarsa yanıt 500 değil 504 olur (#61).
+- İstemci isteği iptal ederse 504 eşlemesine düşer.
+- Arayüzdeki `errors[].code` metinleri Go sabitleriyle otomatik karşılaştırılmaz; yeni kod genel metne düşer.
+- Doğrulama hatası testinde (`errors` asla `null` değil) içerik için boş dizi durumu yok.
+- `frontend` `npm audit` 5 moderate bulgu veriyor (geliştirme bağımlılıkları).

@@ -412,3 +412,8 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Karar:** Bileşenler shadcn-vue ile (`reka-nova` stili, Reka UI üstünde) projeye kopyalanır, stil Tailwind CSS v4 ve marka token'larıyla (`docs/design-direction.md`) verilir. Sürümler sabittir. CLI'ın eklediği Google Fonts isteği, `tw-animate-css` ve gevşek sürüm aralıkları geri alındı.
 - **Alternatif:** Aynı token'larla düz CSS ve elle yazılmış bileşenler; hazır görünümlü bir Vue bileşen kütüphanesi (Vuetify, PrimeVue).
 - **Neden:** Kod bizde durur, test id'leri ve roller kendi DOM'umuzda kalır, klavye ve ekran okuyucu davranışı Reka UI'dan gelir. Hazır görünümlü kütüphane marka token'larıyla çakışırdı. **Sınır:** Kopyalanan dosyalar proje stilinde değildir (çift tırnak, noktalı virgül yok) ve `cn`, `reka-ui`, `class-variance-authority` bağımlılıkları gelir; her `add` sonrasında `style.css` ve `package.json` farkı elle kontrol edilir.
+
+### 74. Uçtan uca test: ayrı `e2e/` paketi
+- **Karar:** Playwright testi kendi `package.json`'ı olan `e2e/` altındadır ve yalnız `make e2e` ile koşar; production build'i nginx proxy'si üzerinden, mock modda gerçek backend'e karşı sürer. Her dosya önce `unknown_mock_scenario` yanıtını bekler; gerçek modda 404 gelir ve test durur.
+- **Alternatif:** Playwright'ı `frontend/` bağımlılığı yapmak; testi `make verify`'a koymak.
+- **Neden:** `frontend/` altında Vitest `*.spec.ts` dosyalarını da toplar ve web imajının `npm ci` adımı Playwright'ı indirir. `make verify` her görev sonunda koşar; tarayıcı ve bütün compose ister hale gelmemelidir. **Sınır:** CI'da koşmaz; mock modelin üretemediği hatalar (504 `timeout`, `llm_unavailable`, `recipient_overflow`, `audience_empty`) yalnız Go ve Vitest testlerindedir.
