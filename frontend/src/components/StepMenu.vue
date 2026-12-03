@@ -1,0 +1,211 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import {
+  Stepper,
+  StepperDescription,
+  StepperIndicator,
+  StepperItem,
+  StepperSeparator,
+  StepperTitle,
+} from '@/components/ui/stepper';
+import AppIcon from './AppIcon.vue';
+import InfoHint from './InfoHint.vue';
+import StatusIcon from './StatusIcon.vue';
+import { STEP_STATE_TEXTS } from './StepSection.vue';
+import type { StepState } from './StepSection.vue';
+
+export interface StepMenuItem {
+  name: string;
+  title: string;
+  state: StepState;
+}
+
+const props = defineProps<{ items: StepMenuItem[] }>();
+const emit = defineEmits<{ navigate: [] }>();
+
+// Past the last step when no step is active: the whole flow is over.
+const currentStep = computed(() => {
+  const index = props.items.findIndex((item) => item.state === 'active');
+  return index === -1 ? props.items.length + 1 : index + 1;
+});
+</script>
+
+<template>
+  <div class="menu on-dark">
+    <div class="menu__intro">
+      <span class="menu__mark"><AppIcon name="paper-plane-tilt" size="md" /></span>
+      <InfoHint
+        is-on-dark
+        label="Nasıl çalışır?"
+        text="Claude önerir, kurallar denetler, siz onaylarsınız."
+      />
+      <slot />
+    </div>
+    <Stepper
+      as="ol"
+      role="list"
+      class="rail"
+      aria-label="Kampanya adımları"
+      orientation="vertical"
+      :linear="false"
+      :announce="false"
+      :model-value="currentStep"
+    >
+      <StepperItem
+        v-for="(item, index) in props.items"
+        :key="item.name"
+        as="li"
+        :step="index + 1"
+        :completed="item.state === 'done'"
+        :class="`rail__step rail__step--${item.state}`"
+        :aria-current="item.state === 'active' ? 'step' : undefined"
+      >
+        <a class="rail__link" :href="`#step-${item.name}`" @click="emit('navigate')">
+          <StepperIndicator as="span" class="rail__marker" aria-hidden="true">
+            <StatusIcon :status="item.state" size="lg" :number="index + 1" />
+          </StepperIndicator>
+          <span class="rail__text">
+            <StepperTitle as="span" class="rail__title">{{ item.title }}</StepperTitle>
+            <StepperDescription as="span" class="rail__state">
+              {{ STEP_STATE_TEXTS[item.state] }}
+            </StepperDescription>
+          </span>
+        </a>
+        <StepperSeparator
+          v-if="index < props.items.length - 1"
+          class="rail__line"
+          aria-hidden="true"
+        />
+      </StepperItem>
+    </Stepper>
+  </div>
+</template>
+
+<style scoped>
+.menu {
+  display: grid;
+  gap: 32px;
+  align-content: start;
+  padding: 24px 16px;
+  color: var(--brand-canvas);
+}
+
+.menu__intro {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 0 12px;
+}
+
+.menu__mark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--brand-action);
+  color: #fff;
+}
+
+.rail {
+  display: grid;
+  gap: 4px;
+}
+
+.rail__step {
+  position: relative;
+  display: block;
+}
+
+.rail__link {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 56px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  transition: background-color var(--panel-duration) var(--panel-ease);
+}
+
+@media (hover: hover) {
+  .rail__link:hover {
+    background: rgb(239 235 228 / 6%);
+  }
+}
+
+.rail__link:focus-visible {
+  outline-color: var(--brand-mint);
+  outline-offset: -2px;
+}
+
+.rail__marker {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+  background: transparent;
+}
+
+.rail__text {
+  display: grid;
+  line-height: 1.3;
+}
+
+.rail__title {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--panel-on-dark-muted);
+}
+
+.rail__state {
+  font-size: 0.8125rem;
+  color: var(--panel-on-dark-muted);
+}
+
+/* From this marker to the next one, across the gap between the two links. */
+.rail__line {
+  position: absolute;
+  top: calc(50% + 18px);
+  left: 27px;
+  z-index: 1;
+  width: 2px;
+  height: calc(100% - 32px);
+  border-radius: 1px;
+  background: rgb(239 235 228 / 20%);
+  pointer-events: none;
+}
+
+.rail__line::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--brand-mint);
+  content: '';
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform var(--panel-enter-duration) var(--panel-ease);
+}
+
+.rail__step--done .rail__line::after {
+  transform: none;
+}
+
+.rail__step--active .rail__link {
+  background: rgb(239 235 228 / 12%);
+}
+
+.rail__step--active .rail__title,
+.rail__step--done .rail__title,
+.rail__step--failed .rail__title {
+  color: var(--brand-canvas);
+}
+
+.rail__step--active .rail__title {
+  font-weight: 600;
+}
+
+.rail__step--locked .rail__link {
+  opacity: 0.75;
+}
+</style>

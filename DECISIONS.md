@@ -407,3 +407,8 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Karar:** `cmd/mockprovider` ayrı binary, aynı imajda ve compose'ta ayrı servistir. `MOCK_PROVIDER_ERROR_RATE` (0.1) ve `MOCK_PROVIDER_LATENCY` (50ms) ile ayarlanır; hataların yarısı mesaj kabul edildikten sonra verilir. Aynı anahtar ikinci kez gelirse yeniden kabul edilmez, ilk mesaj kimliği döner. `PROVIDER_URL` api için zorunludur.
 - **Alternatif:** Mock'u api süreci içinde tutmak; hataları yalnız kabulden önce vermek.
 - **Neden:** Kabulden sonraki hata, timeout'un en tehlikeli halidir: mesaj gitmiştir ama worker bilmez; anahtar ancak böyle sınanır. **Sınır:** Anahtarlar bellektedir, restart'ta unutulur. Mock 429 üretmez; 429 yolu `httptest` ile sınanır (#31).
+
+### 73. Tailwind CSS ve shadcn-vue
+- **Karar:** Bileşenler shadcn-vue ile (`reka-nova` stili, Reka UI üstünde) projeye kopyalanır, stil Tailwind CSS v4 ve marka token'larıyla (`docs/design-direction.md`) verilir. Sürümler sabittir. CLI'ın eklediği Google Fonts isteği, `tw-animate-css` ve gevşek sürüm aralıkları geri alındı.
+- **Alternatif:** Aynı token'larla düz CSS ve elle yazılmış bileşenler; hazır görünümlü bir Vue bileşen kütüphanesi (Vuetify, PrimeVue).
+- **Neden:** Kod bizde durur, test id'leri ve roller kendi DOM'umuzda kalır, klavye ve ekran okuyucu davranışı Reka UI'dan gelir. Hazır görünümlü kütüphane marka token'larıyla çakışırdı. **Sınır:** Kopyalanan dosyalar proje stilinde değildir (çift tırnak, noktalı virgül yok) ve `cn`, `reka-ui`, `class-variance-authority` bağımlılıkları gelir; her `add` sonrasında `style.css` ve `package.json` farkı elle kontrol edilir.
