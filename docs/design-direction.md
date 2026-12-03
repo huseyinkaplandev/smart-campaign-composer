@@ -46,6 +46,14 @@ Hata (`#a3123a`) ve uyarı (`#7a4b00`) renkleri markadan değil, anlam için ekl
 
 Çakışmada öncelik: marka token'ları, sonra skill'lerin düzeni; shadcn-vue sadece yapı taşı verir.
 
+## Karar: Tailwind CSS ve shadcn-vue
+
+Bu dalda `DECISIONS.md`'ye yazılmadı; numarası ana dalda birleştirince verilir.
+
+- **Karar:** Bileşenler shadcn-vue ile (`reka-nova` stili, Reka UI üstünde) projeye kopyalanır, stil Tailwind CSS v4 ve marka token'larıyla verilir. Sürümler sabittir. CLI'ın eklediği Google Fonts isteği, `tw-animate-css` ve gevşek sürüm aralıkları geri alınır.
+- **Alternatif:** Aynı token'larla düz CSS ve elle yazılmış bileşenler; hazır görünümlü bir Vue bileşen kütüphanesi (Vuetify, PrimeVue).
+- **Neden:** Kod bizde durur, test id'leri ve roller kendi DOM'umuzda kalır, klavye ve ekran okuyucu davranışı Reka UI'dan gelir. Hazır görünümlü kütüphane marka token'larıyla çakışırdı. Bedeli: kopyalanan dosyalar proje stilinde değildir (çift tırnak, noktalı virgül yok) ve `cn`, `reka-ui`, `class-variance-authority` bağımlılıkları gelir. Her `add` sonrasında `style.css` ve `package.json` farkı elle kontrol edilir.
+
 ## Bilerek almadıklarımız
 
 - Logo, görsel, ikon ve metinler.
