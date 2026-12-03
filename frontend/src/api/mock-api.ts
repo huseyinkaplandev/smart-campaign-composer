@@ -58,8 +58,13 @@ const PLAIN_ERROR_STATUS: Record<PlainErrorCode, number> = {
 
 const SAMPLE_RULE: SegmentRule = {
   all: [
-    { field: 'city', operator: 'in', value: ['İstanbul', 'Ankara'] },
-    { event: 'add_to_cart', within_days: 30, without_later: 'purchase' },
+    { attribute: 'city', op: 'in', values: ['İstanbul', 'Ankara'] },
+    {
+      event: 'add_to_cart',
+      op: 'occurred_without_later',
+      later_event: 'purchase',
+      within_days: 30,
+    },
   ],
 };
 
