@@ -165,6 +165,7 @@ const isFinished = computed(
 }
 
 .channel__line {
+  max-width: none;
   display: flex;
   gap: 16px;
   justify-content: space-between;

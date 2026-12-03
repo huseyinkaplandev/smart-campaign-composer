@@ -190,6 +190,10 @@ const preview = computed(() => (props.content === null ? null : previewContent(p
   font-size: 0.9375rem;
 }
 
+.mail dd {
+  max-width: 450px;
+}
+
 .mail__open {
   padding: 20px 20px 24px 36px;
 }

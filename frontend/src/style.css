@@ -122,6 +122,11 @@
     font-weight: 600;
   }
 
+  /* Wide screens widen the cards, not the lines in them. */
+  main :is(p, dd, li, textarea) {
+    max-width: 804px;
+  }
+
   html:has(dialog[open]) {
     overflow: hidden;
   }

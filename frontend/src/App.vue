@@ -718,8 +718,9 @@ h1 {
   grid-template-columns: minmax(0, 1fr) 300px;
   gap: 24px;
   align-items: start;
+  justify-self: center;
   width: 100%;
-  max-width: 1240px;
+  max-width: 1300px;
   padding: 32px var(--panel-gutter) calc(64px + env(safe-area-inset-bottom));
 }
 
