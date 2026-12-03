@@ -172,3 +172,43 @@ test('the list of past campaigns opens the one that was left', async ({ page }) 
     expect(page.url()).toBe(campaignAddress);
   }
 });
+
+test('the new campaign button leaves a draft and a delivery behind', async ({ page }) => {
+  test.setTimeout(240_000);
+  const history = page.getByRole('navigation').getByRole('region', { name: 'Geçmiş kampanyalar' });
+  const newCampaign = page.getByRole('banner').getByRole('button', { name: 'Yeni kampanya' });
+  const textarea = step(page, 'brief').locator('textarea');
+  const expectEmptyBrief = async () => {
+    await expect(textarea).toHaveValue('');
+    await expect(textarea).toBeFocused();
+    expect(new URL(page.url()).search).toBe('');
+  };
+
+  const draftId = await readCampaignId(page, () => submitBrief(page));
+  await expect(
+    step(page, 'content').getByRole('button', { name: 'İçerik üret', exact: true })
+  ).toBeEnabled();
+  await newCampaign.click();
+  await expectEmptyBrief();
+  await expect(history.locator(`[data-campaign="${draftId}"]`)).toContainText('Kitle hazır');
+
+  const sendingId = await readCampaignId(page, () => reachContent(page));
+  await step(page, 'approval').getByRole('button', { name: 'Onayla ve gönder' }).click();
+  await expect(step(page, 'delivery').getByText('Gönderiliyor.')).toBeVisible();
+  await newCampaign.click();
+  await expectEmptyBrief();
+  const row = history.locator(`[data-campaign="${sendingId}"]`);
+  await expect(row).toContainText('Gönderiliyor');
+  await expect(row).toContainText('Tamamlandı', { timeout: 180_000 });
+
+  for (const { width, height } of [
+    { width: 320, height: 640 },
+    { width: 1000, height: 720 },
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(newCampaign).toBeInViewport();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    ).toBeLessThanOrEqual(0);
+  }
+});

@@ -261,9 +261,64 @@ describe('campaign flow', () => {
     );
     await reachContent();
     await click('Onayla ve gönder');
-    await click('Yeni kampanya');
+    await step('delivery').get('button').trigger('click');
     expect(wrapper.get('textarea').element.value).toBe('');
     expect(step('audience').classes()).toContain('step--locked');
+  });
+});
+
+describe('the new campaign button of the top bar', () => {
+  function newCampaignButton() {
+    return wrapper.get('.topbar .new-campaign');
+  }
+
+  async function expectEmptyBrief() {
+    await newCampaignButton().trigger('click');
+    await flushPromises();
+    expect(window.location.search).toBe('');
+    expect(wrapper.get('textarea').element.value).toBe('');
+    expect(step('audience').classes()).toContain('step--locked');
+  }
+
+  it('empties an unsent brief', async () => {
+    await wrapper.get('textarea').setValue('yarım brief');
+    await expectEmptyBrief();
+  });
+
+  it('leaves a draft with an audience', async () => {
+    await submitBrief();
+    await expectEmptyBrief();
+  });
+
+  it('leaves a draft with content, also while its brief is edited', async () => {
+    await reachContent();
+    await click('Brief\'i değiştir');
+    await expectEmptyBrief();
+  });
+
+  it('stops following a delivery without any other request', async () => {
+    await reachContent();
+    await click('Onayla ve gönder');
+    api.getCampaign.mockClear();
+    await expectEmptyBrief();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(api.getCampaign).not.toHaveBeenCalled();
+  });
+
+  it('leaves the list of campaigns', async () => {
+    await submitBrief();
+    api.listRecentCampaigns.mockResolvedValue({ campaigns: [] });
+    window.history.pushState(null, '', '/?campaign=1&view=campaigns');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await flushPromises();
+    expect(wrapper.find('[data-step]').exists()).toBe(false);
+    await expectEmptyBrief();
+  });
+
+  it('waits for a running request', async () => {
+    api.createCampaign.mockReturnValue(new Promise(() => {}));
+    await submitBrief();
+    expect(newCampaignButton().attributes('disabled')).toBeDefined();
   });
 });
 

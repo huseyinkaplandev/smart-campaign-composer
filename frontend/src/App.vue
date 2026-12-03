@@ -477,6 +477,16 @@ function resolveFailure(resolution: FailureResolution) {
           </p>
         </div>
       </div>
+      <Button
+        type="button"
+        variant="outline"
+        class="new-campaign"
+        :disabled="isBusy"
+        @click="startNewCampaign('')"
+      >
+        <AppIcon name="plus" />
+        <span class="new-campaign__text">Yeni kampanya</span>
+      </Button>
       <InfoHint
         v-if="props.apiMode === 'mock'"
         class="mode"
@@ -685,8 +695,8 @@ h1 {
   line-height: 1.25;
 }
 
-.mode {
-  margin-left: auto;
+.new-campaign {
+  flex: none;
 }
 
 .mode__dot {
@@ -784,6 +794,20 @@ h1 {
 
   .topbar {
     gap: 8px;
+  }
+
+  .new-campaign {
+    width: 44px;
+    padding: 0;
+  }
+
+  .new-campaign__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .mark {
