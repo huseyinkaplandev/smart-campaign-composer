@@ -7,6 +7,7 @@ import { Progress } from '@/components/ui/progress';
 import type { Campaign } from '../api/contract';
 import { formatNumber, toPercent } from '../format';
 import EmptyState from './EmptyState.vue';
+import InfoHint from './InfoHint.vue';
 import RuleSummary from './RuleSummary.vue';
 import StepSkeleton from './StepSkeleton.vue';
 
@@ -41,6 +42,11 @@ const metrics = computed(() => {
         <dt>
           <component :is="metric.icon" aria-hidden="true" />
           {{ metric.label }}
+          <InfoHint
+            v-if="!metric.isTarget"
+            :label="`${metric.label} ne demek?`"
+            text="Uygun sayılar, o kanalda izni ve iletişim bilgisi olan kişilerdir."
+          />
         </dt>
         <dd class="metric__value">
           {{ metric.value === null ? '-' : formatNumber(metric.value) }}
@@ -51,7 +57,6 @@ const metrics = computed(() => {
         </dd>
       </Card>
     </dl>
-    <p class="hint">Uygun sayılar, o kanalda izni ve iletişim bilgisi olan kişilerdir.</p>
     <div v-if="props.campaign.unsupported_criteria.length > 0" class="unsupported">
       <TriangleAlert aria-hidden="true" />
       <div>
@@ -108,7 +113,7 @@ dt {
   font-weight: 500;
 }
 
-dt svg {
+dt > svg {
   width: 18px;
   height: 18px;
 }

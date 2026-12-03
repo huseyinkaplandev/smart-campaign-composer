@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Check, Lock, Send } from '@lucide/vue';
+import InfoHint from './InfoHint.vue';
 import type { StepState } from './StepSection.vue';
 
 export interface StepMenuItem {
@@ -22,7 +23,11 @@ const STATE_LABELS: Record<StepState, string> = {
   <div class="menu">
     <div class="menu__intro">
       <span class="menu__mark" aria-hidden="true"><Send /></span>
-      <p>Claude önerir, kurallar denetler, siz onaylarsınız.</p>
+      <InfoHint
+        is-on-dark
+        label="Nasıl çalışır?"
+        text="Claude önerir, kurallar denetler, siz onaylarsınız."
+      />
     </div>
     <ol class="rail" aria-label="Kampanya adımları">
       <li
@@ -57,11 +62,10 @@ const STATE_LABELS: Record<StepState, string> = {
 }
 
 .menu__intro {
-  display: grid;
-  gap: 16px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
   padding: 0 12px;
-  font-size: 0.875rem;
-  color: var(--panel-on-dark-muted);
 }
 
 .menu__mark {

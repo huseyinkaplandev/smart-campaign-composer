@@ -2,7 +2,6 @@
 import { LoaderCircle, Menu } from '@lucide/vue';
 import { useMediaQuery } from '@vueuse/core';
 import { computed, ref, useTemplateRef, watch } from 'vue';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { ApiMode } from './api';
 import type { CampaignApi } from './api/contract';
@@ -13,6 +12,7 @@ import CampaignSummary from './components/CampaignSummary.vue';
 import ContentStep from './components/ContentStep.vue';
 import DeliveryStep from './components/DeliveryStep.vue';
 import ErrorNotice from './components/ErrorNotice.vue';
+import InfoHint from './components/InfoHint.vue';
 import StepDrawer from './components/StepDrawer.vue';
 import StepMenu from './components/StepMenu.vue';
 import StepSection from './components/StepSection.vue';
@@ -244,9 +244,14 @@ function resolveFailure(resolution: FailureResolution) {
         <Menu class="size-5" aria-hidden="true" />
       </Button>
       <h1>Smart Campaign Composer</h1>
-      <Badge v-if="props.apiMode === 'mock'" variant="secondary" class="mode">
-        Sahte API<span class="mode__detail">: veriler gerçek değil</span>
-      </Badge>
+      <InfoHint
+        v-if="props.apiMode === 'mock'"
+        class="mode"
+        label="Sahte API"
+        text="Sahte API: veriler gerçek değil"
+      >
+        <span class="mode__dot" />
+      </InfoHint>
     </header>
 
     <div class="content">
@@ -387,13 +392,14 @@ h1 {
 }
 
 .mode {
-  gap: 0;
-  height: auto;
   margin-left: auto;
-  padding: 4px 12px;
-  background: var(--panel-warning-surface);
-  color: var(--panel-warning);
-  font-size: 0.8125rem;
+}
+
+.mode__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--panel-field-line);
 }
 
 .content {
@@ -472,10 +478,6 @@ h1 {
 
   h1 {
     font-size: 1rem;
-  }
-
-  .mode__detail {
-    display: none;
   }
 
   .content {

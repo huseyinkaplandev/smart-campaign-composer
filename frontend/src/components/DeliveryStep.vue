@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import type { Campaign } from '../api/contract';
 import { formatNumber, toPercent } from '../format';
+import InfoHint from './InfoHint.vue';
 import StepSkeleton from './StepSkeleton.vue';
 
 const props = defineProps<{ campaign: Campaign; isBusy: boolean }>();
@@ -17,7 +18,7 @@ const statusText = computed(() => {
     case 'failed':
       return 'Gönderim başarısız: hiçbir mesaj gönderilemedi.';
     default:
-      return 'Gönderiliyor. Sayılar 2 saniyede bir yenilenir.';
+      return 'Gönderiliyor.';
   }
 });
 
@@ -42,12 +43,19 @@ const isFinished = computed(
 </script>
 
 <template>
-  <p class="status" :class="`status--${props.campaign.status}`" role="status">
-    <CircleCheck v-if="props.campaign.status === 'completed'" aria-hidden="true" />
-    <CircleX v-else-if="props.campaign.status === 'failed'" aria-hidden="true" />
-    <LoaderCircle v-else class="spinner" aria-hidden="true" />
-    {{ statusText }}
-  </p>
+  <div class="status-line">
+    <p class="status" :class="`status--${props.campaign.status}`" role="status">
+      <CircleCheck v-if="props.campaign.status === 'completed'" aria-hidden="true" />
+      <CircleX v-else-if="props.campaign.status === 'failed'" aria-hidden="true" />
+      <LoaderCircle v-else class="spinner" aria-hidden="true" />
+      {{ statusText }}
+    </p>
+    <InfoHint
+      v-if="!isFinished"
+      label="Yenilenme sıklığı"
+      text="Sayılar 2 saniyede bir yenilenir."
+    />
+  </div>
   <template v-if="rows.length > 0">
     <div class="channels">
       <div v-for="row in rows" :key="row.label" class="channel">
@@ -105,6 +113,12 @@ const isFinished = computed(
 </template>
 
 <style scoped>
+.status-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
 .status {
   display: flex;
   gap: 8px;

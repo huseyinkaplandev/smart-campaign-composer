@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import type { Campaign } from '../api/contract';
 import { formatNumber } from '../format';
+import InfoHint from './InfoHint.vue';
 
 const props = defineProps<{ campaign: Campaign; isBusy: boolean }>();
 const emit = defineEmits<{ approve: [] }>();
@@ -19,8 +20,12 @@ const isApproved = computed(() => props.campaign.status !== 'content_ready');
   <template v-else>
     <p>
       {{ formatNumber(props.campaign.sms_eligible ?? 0) }} kişiye SMS,
-      {{ formatNumber(props.campaign.email_eligible ?? 0) }} kişiye email gönderilecek. Kesin alıcı
-      listesi onay anında alınır; onay geri alınamaz.
+      {{ formatNumber(props.campaign.email_eligible ?? 0) }} kişiye email gönderilecek.
+      <InfoHint
+        label="Alıcı sayısı hakkında"
+        text="Kesin alıcı listesi onay anında alınır."
+      />
+      Onay geri alınamaz.
     </p>
     <div class="actions">
       <Button type="button" :disabled="props.isBusy" @click="emit('approve')">

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Check, Lock } from '@lucide/vue';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import InfoHint from './InfoHint.vue';
 
 export type StepState = 'locked' | 'active' | 'done';
 
@@ -27,10 +28,12 @@ const props = defineProps<{
           <Lock v-else-if="props.state === 'locked'" />
           <template v-else>{{ props.number }}</template>
         </span>
-        <div class="step__heading">
-          <h2 :id="`step-${props.number}-title`">{{ props.title }}</h2>
-          <p v-if="props.state === 'locked'" class="hint">{{ props.lockedHint }}</p>
-        </div>
+        <h2 :id="`step-${props.number}-title`">{{ props.title }}</h2>
+        <InfoHint
+          v-if="props.state === 'locked'"
+          :label="`${props.title} adımı neden kilitli?`"
+          :text="props.lockedHint"
+        />
       </CardHeader>
       <CardContent v-if="props.state !== 'locked'" class="step__body px-6">
         <slot />
