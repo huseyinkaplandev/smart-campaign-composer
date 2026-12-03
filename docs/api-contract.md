@@ -1,0 +1,54 @@
+# API sözleşmesi
+
+Frontend ve backend bu dosyaya göre yazılır. Frontend tipleri `frontend/src/api/contract.ts` içinde bu sözleşmeden çıkarılır; sözleşme değişirse ikisi birlikte değişir.
+
+```
+All error bodies: {"error":"<code>"} plus the extra fields named below.
+Any endpoint: 400 invalid_body, 404 campaign_not_found, 500 internal_error.
+
+Status values: draft, audience_ready, content_ready, sending, completed, failed.
+
+POST /api/campaigns   body {"brief": string}
+  201 {"id": number, "status": "draft"}
+  422 brief_empty | brief_too_long (over 2000 characters) | brief_invalid
+
+POST /api/campaigns/{id}/segment
+  allowed in draft, audience_ready, content_ready; in content_ready it clears the content and status returns to audience_ready
+  200 {"campaign_id", "status": "audience_ready", "rule": object (opaque), "unsupported_criteria": string[], "matched": number, "sms_eligible": number, "email_eligible": number}
+  422 {"error":"segment_invalid", "errors":[{"path","code","message"}]}
+  422 {"error":"brief_needs_criteria", "reason":"too_vague"|"everyone", "unsupported_criteria": string[]}
+  409 campaign_status_conflict
+  502 llm_refusal | llm_max_tokens | llm_unavailable
+  504 timeout
+
+POST /api/campaigns/{id}/content
+  allowed in audience_ready, content_ready (regenerates)
+  200 {"campaign_id", "status": "content_ready", "sms": {"body": string}, "email": {"subject": string, "preheader": string, "body": string}}
+  422 {"error":"content_invalid", "errors":[{"path","code","message"}]}; status does not change
+  409 campaign_status_conflict; 502 and 504 as above
+
+POST /api/campaigns/{id}/approve
+  allowed only in content_ready; a second call returns 409
+  202 {"campaign_id", "status": "sending"}
+  422 {"error":"recipient_overflow", "overflow_count": number}; status stays content_ready
+  422 audience_empty (no eligible recipient on either channel); status stays content_ready
+  409 campaign_status_conflict
+
+GET /api/campaigns/{id}
+  200 {"id", "brief", "status", "rule": object|null, "unsupported_criteria": string[], "matched": number|null, "sms_eligible": number|null, "email_eligible": number|null,
+       "content": {"sms": {"body"}, "email": {"subject","preheader","body"}} | null,
+       "delivery": {"sms": {"total","queued","sent","failed"}, "email": {"total","queued","sent","failed"}} | null}
+  delivery is null before approve. Poll every 2 seconds while status is "sending"; stop on "completed" or "failed".
+  In delivery, messages being sent count as queued; total = queued + sent + failed.
+  When the queue is empty, status becomes "completed" if at least one message was sent, "failed" if none was.
+```
+
+## İlk metne sonradan eklenenler
+
+Sözleşmenin ilk metni şu konularda boş ya da kararlarla çelişkiliydi; eklemeler kullanıcıya sorularak yapıldı (2026-12-03):
+
+- `content_invalid`: doğrulamadan geçmeyen içerik (DECISIONS #25, CLAUDE.md invariant 2).
+- `recipient_overflow`: kanal limitini aşan alıcılar (DECISIONS #11).
+- `audience_empty`: iki kanalda da uygun alıcı yok.
+- `email.preheader` (DECISIONS #13).
+- `failed` durumunun tanımı ve `delivery` sayılarının toplamı.
