@@ -26,7 +26,7 @@ Durum değerleri: `bekliyor`, `devam ediyor`, `tamam`.
 **Arayüz birleştirme notu:** Base: 53470673443719ac4d9a412f020be8e4670ff3e5. Oturum `frontend-flow` dalını `main`e alır ve gerçek backend ile uçtan uca çalıştırır; yeni özellik, yeniden tasarım ve refactor yok. Uçtan uca test `make e2e`'dir (DECISIONS #74). Gerçek Claude ile bir tur (2026-12-03, kampanya 45, `LLM_MAX_RETRIES=0`): 2 çağrı, 0 tamir, `completed` (SMS 206/206, email 228/228). Segment `claude-haiku-5-5`: 3593 giriş, 84 çıkış token, 2,0 s. İçerik `claude-haiku-5-5`: 1090 giriş, 317 çıkış token, 3,0 s. Toplam 4683 giriş, 401 çıkış. Görüntüler `docs/screenshots/`; 4, 5 ve 6 sayfa başlığının üstünden kırpıldı, çünkü tam sayfa çekimde yapışık başlık ortada kalıyordu.
 
 Bilinen sorunlar (bu oturumda bulundu, düzeltilmedi):
-- **Gerçek model kitleyi genişletti.** Brief "sepetine ürün ekleyip satın almayan" diyordu; model `occurred_without_later` yerine yalnız `add_to_cart occurred` yazdı ve `unsupported_criteria` boş kaldı. Kural geçerli olduğu için validator görmez. Kitle 378 kişi (SMS 206, email 228) oldu; satın almayanlarla sınırlı kural 286 kişi (150, 179) buluyor. Segment prompt'unda iki işleç arasında seçim bölümü var, yine de tutmadı. `docs/screenshots/` bu yanlış kitleyi gösterir; README'ye konmadan önce karar gerekir.
+- **Gerçek model kitleyi genişletti.** Brief "sepetine ürün ekleyip satın almayan" diyordu; model `occurred_without_later` yerine yalnız `add_to_cart occurred` yazdı ve `unsupported_criteria` boş kaldı. Kural geçerli olduğu için validator görmez. Kitle 378 kişi (SMS 206, email 228) oldu; satın almayanlarla sınırlı kural 286 kişi (150, 179) buluyor. Bekçi bu cevabı artık yakalar (#75). Üst model üç denemede 286'yı hiç bulmadı (timeout, 234, 234), varsayılan değişmedi (#76): yanlış ama geçerli kural hâlâ mümkündür. `docs/screenshots/` hâlâ 378 kişilik yanlış kitleyi gösterir; doğru tur çıkmadığı için yenilenmedi, README'ye bu haliyle konmamalıdır.
 - nginx `api` adresini yalnız açılışta çözer. `api` yeniden yaratılıp IP'si değişirse `web` yeniden başlatılana kadar 502 döner; `make e2e` bu yüzden `web`'i yeniden başlatır, `make smoke` ve elle `docker compose up api` başlatmaz.
 - `api` durmuşken proxy hemen hata vermez, bağlantı zaman aşımını bekler (10 saniyede yanıt gelmedi).
 - `llm_calls` yazımı zaman aşımına uğrarsa yanıt 500 değil 504 olur (#61).
@@ -35,11 +35,12 @@ Bilinen sorunlar (bu oturumda bulundu, düzeltilmedi):
 - Doğrulama hatası testinde (`errors` asla `null` değil) içerik için boş dizi durumu yok.
 - `frontend` `npm audit` 5 moderate bulgu veriyor (yalnız geliştirme bağımlılıkları; `--omit=dev` ile 0).
 
+Kill denemesi (2026-12-03, mock mod, kampanya 60): 329 mesajdan 49'u `sent` iken api `SIGKILL` ile öldürüldü, 3 s sonra başlatıldı. 34 s sonra `completed`: SMS 150/150, email 179/179, 0 `failed`. Provider 329 anahtarı birer kez kabul etti; 30 tekrar çağrı anahtarla elendi. İlk denemede (kampanya 59) `docker compose up -d api` provider'ı da yeniden yarattı ve bellekteki anahtarlar silindi; kampanya bitti ama çift gönderim kontrolü geçersiz sayıldı (#72 sınırı). Öldürülen api'yi `docker compose start api` ile kaldırmak gerekir.
+
 Reviewer bir kez koştu: 0 blocker, 1 major. Major (`make e2e` düz `npm ci` koşuyordu; `NODE_ENV=production` olan shell'de Playwright kurulmazdı) düzeltildi. Açık minor'lar:
 - 408'in ve 504 dışı statüyle gelen `timeout_error`'ın zaman aşımı sayılması için repoda resmî kaynak yok. docs-researcher bu oturumda 504 `timeout_error`'ı ve bunun 500 ile de gelebildiğini dokümanda buldu; 408 dokümanda yok, yalnız SDK retry ediyor.
 - Bu eşleme ayrı bir karar olarak değil #66'nın içinde; alternatif ve nedeni yazılmadı.
 - 504 ve 408 testleri `rate_limit_error` gövdeli fixture kullanır; farklı gövdeli 504 ayrıca denenmez.
-- `failure.test.ts`'te 502 + `timeout` durumu çıkarıldı (sözleşme artık yalnız 504 diyor); arayüzün statüye değil koda baktığını gösteren tek test buydu.
 - #74'ün nedeni eksik: `npm ci` yalnız npm paketini indirir, tarayıcıyı `playwright install` indirir.
 - `playwright.config.ts` `WEB_PORT`'u `.env`'den okumaz; `.env`'de farklıysa shell'de de verilmelidir.
 - Her `make e2e` geliştirme veritabanına yaklaşık 15 kampanya yazar; çakışma testinin gönderimi test bitince de sürer, config'teki "campaigns must not share the send rate" notu o test için doğru değil.
