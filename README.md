@@ -17,15 +17,15 @@ docker compose up
 İlk çalıştırma imajları derler, migration'ları uygular ve yaklaşık 5 bin kullanıcılık deterministik seed'i yükler. Sonra:
 
 - Arayüz: http://localhost:8081
-- API: http://localhost:8080 (`/healthz`, `/readyz`)
+- API: http://localhost:8080 (`/healthz`, `/readyz`); `/readyz` `{"status":"ok",...}` dönünce kurulum hazırdır
 
-`.env` gerekmez; dosya yoksa uygulama mock modda çalışır. Portlar doluysa `WEB_PORT` ve `API_PORT` verin: `WEB_PORT=9081 API_PORT=9080 docker compose up`. Kod değiştiyse `make up` imajları yeniden derler. Kapatmak için `Ctrl+C`, ardından `docker compose down`; veritabanı volume'da kalır.
+`.env` gerekmez; dosya yoksa uygulama mock modda çalışır. Portlar doluysa `WEB_PORT` ve `API_PORT` verin: `WEB_PORT=9081 API_PORT=9080 docker compose up`. Testler test veritabanı için 5433 portunu kullanır; doluysa `TEST_DB_PORT` verin: `TEST_DB_PORT=15433 make test`. Bu değişkenler `make` hedeflerinde de geçerlidir. Arka planda çalıştırmak için `docker compose up -d`. Kod değiştiyse `make up` imajları yeniden derler. Kapatmak için `Ctrl+C` (arka plandaysa gerekmez), ardından `docker compose down`; veritabanı volume'da kalır.
 
 Denemek için arayüzde bu brief'i yazın:
 
 > İstanbul'da son 30 günde sepetine ürün ekleyip satın almayan kullanıcılara, sepetlerini tamamlamaları için ücretsiz kargo fırsatını duyuran samimi bir kampanya hazırla.
 
-Mock modda beklenen kitle 286 kişi, SMS 150, e-posta 179 (aşağıdaki [seed notuna](#bilinen-sınırlar) bakın).
+Mock modda taze seed'de kitle 291 kişi, SMS 152, e-posta 183 çıkar; seed eskidikçe sayılar düşer ([Bilinen sınırlar](#bilinen-sınırlar), seed maddesi).
 
 ### Mock mod ve gerçek anahtar
 
@@ -107,7 +107,7 @@ Panelin görünüşü Insider One'ın herkese açık sitesinden okunan değerler
   Üçte sıfır; önceden konan ölçüt üçte üçtü, varsayılan `claude-haiku-5-5` kaldı. Haiku önceki üç denemede bir kez tuttu (234, 286, 378; brief'ler ve prompt sürümleri aynı değil). Üç deneme kanıt değil, örnektir. İki model de "ekleyip satın almayan" ifadesini "hiç satın almamış" diye okuyabilir; bu 52 kişiyi dışarıda bırakır ve otomatik yakalanmaz. Timeout'un nedeni incelenmedi, Haiku'nun bekçiyle birlikte sonucu ölçülmedi.
 - **Eval yapılmadı** (#29). `make eval` ve sonuç tablosu yok; `make smoke` akışı dener, model kalitesini ölçmez.
 - **Gerçek Safari ve ekran okuyucu denenmedi.**
-- **Seed bir günden eskiyse sayılar 286'nın altında görünebilir.** Event zamanları seed anına görelidir ve "son 30 gün" penceresi kayar (#39).
+- **Seed bir günden eskiyse sayılar 286'nın altında görünebilir.** Taze seed'de aynı kural ilk gün 291 kişi (152, 183) bulur; bu repodaki 286 (150, 179) ölçümleri bir günden eski bir seed'de alındı. Event zamanları seed anına görelidir ve "son 30 gün" penceresi kayar (#39).
 - `/metrics` yok (D8) ve `/readyz` yalnız veritabanını kontrol eder; #18 daha genişini ister. D8 ve D9 (bağımsız review) [docs/plan.md](docs/plan.md)'de bekliyor.
 - Kimlik doğrulama yok, tek kullanıcı varsayılır (#20). Onaylanan gönderim iptal edilemez ya da duraklatılamaz (#17); onaydan sonra geri çekilen izin kuyruktaki mesajı durdurmaz (#69).
 - Worker at-least-once'tır; çift gönderimi provider'ın `Idempotency-Key` kontrolü engeller (#70). Mock provider anahtarları bellekte tutar ve restart'ta unutur, 429 üretmez (#72).
