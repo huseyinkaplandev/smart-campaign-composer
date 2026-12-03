@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Info } from '@lucide/vue';
 import { onMounted, ref, useTemplateRef } from 'vue';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import AppIcon from './AppIcon.vue';
 
 const props = defineProps<{ label: string; text: string; isOnDark?: boolean }>();
 
@@ -36,7 +36,7 @@ function open() {
             @keydown.space.prevent="open"
           >
             <span class="sr-only">{{ props.label }}</span>
-            <slot><Info class="trigger__icon" aria-hidden="true" /></slot>
+            <slot><AppIcon name="info" size="md" /></slot>
           </span>
         </TooltipTrigger>
         <TooltipContent
@@ -92,11 +92,6 @@ function open() {
 
 .trigger--on-dark:focus-visible {
   outline-color: var(--brand-mint);
-}
-
-.trigger__icon {
-  width: 18px;
-  height: 18px;
 }
 </style>
 

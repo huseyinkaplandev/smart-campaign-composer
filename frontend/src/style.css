@@ -25,6 +25,15 @@
   --panel-on-dark-muted: #b9afb8;
   --panel-sunken: #f3efe9;
   --panel-field-line: #8e8490;
+  --icon-sm: 16px;
+  --icon-md: 20px;
+  --icon-lg: 32px;
+  --status-done: var(--brand-positive);
+  --status-active: var(--brand-ink);
+  --status-number: var(--brand-canvas);
+  --status-waiting: var(--panel-field-line);
+  --status-locked: var(--brand-muted);
+  --status-failed: var(--panel-danger);
   --panel-shadow: 0 0 0 1px var(--brand-line), 0 1px 1px -0.5px rgb(38 26 40 / 5%),
     0 3px 3px -1.5px rgb(38 26 40 / 5%), 0 6px 6px -3px rgb(38 26 40 / 5%);
   --panel-duration: 180ms;
@@ -133,6 +142,15 @@
   .text {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  .on-dark {
+    --status-done: var(--brand-mint);
+    --status-active: var(--brand-canvas);
+    --status-number: var(--brand-ink);
+    --status-waiting: var(--panel-on-dark-muted);
+    --status-locked: var(--panel-on-dark-muted);
+    --status-failed: #ff9fb0;
   }
 
   .spinner {

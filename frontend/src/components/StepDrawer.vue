@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { X } from '@lucide/vue';
 import { useTemplateRef } from 'vue';
 import { Button } from '@/components/ui/button';
+import AppIcon from './AppIcon.vue';
 import StepMenu from './StepMenu.vue';
 import type { StepMenuItem } from './StepMenu.vue';
 
@@ -31,7 +31,7 @@ defineExpose({ open });
         aria-label="Menüyü kapat"
         @click="close"
       >
-        <X aria-hidden="true" />
+        <AppIcon name="x" size="md" />
       </Button>
       <StepMenu :items="props.items" @navigate="close" />
     </div>

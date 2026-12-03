@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { CircleAlert, CircleCheck } from '@lucide/vue';
 import type { Toast } from '../composables/use-toasts';
+import StatusIcon from './StatusIcon.vue';
 
 const props = defineProps<{ toasts: readonly Toast[] }>();
 </script>
@@ -10,12 +10,11 @@ const props = defineProps<{ toasts: readonly Toast[] }>();
     <div
       v-for="toast in props.toasts"
       :key="toast.id"
-      class="toast"
+      class="toast on-dark"
       :class="`toast--${toast.kind}`"
       :aria-hidden="toast.isAnnounced ? undefined : true"
     >
-      <CircleAlert v-if="toast.kind === 'error'" class="toast__icon" aria-hidden="true" />
-      <CircleCheck v-else class="toast__icon" aria-hidden="true" />
+      <StatusIcon class="toast__icon" :status="toast.kind === 'error' ? 'failed' : 'done'" />
       <div>
         <p class="toast__title">{{ toast.title }}</p>
         <p v-if="toast.message !== ''" class="toast__message">{{ toast.message }}</p>
@@ -47,11 +46,8 @@ const props = defineProps<{ toasts: readonly Toast[] }>();
 }
 
 .toast__icon {
-  flex: none;
-  width: 20px;
-  height: 20px;
+  align-self: start;
   margin-top: 2px;
-  color: var(--brand-mint);
 }
 
 .toast--error {
@@ -59,9 +55,6 @@ const props = defineProps<{ toasts: readonly Toast[] }>();
   color: #fff;
 }
 
-.toast--error .toast__icon {
-  color: #fff;
-}
 
 .toast__title {
   font-weight: 600;

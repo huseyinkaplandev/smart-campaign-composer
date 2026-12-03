@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { LoaderCircle, Menu } from '@lucide/vue';
 import { useMediaQuery } from '@vueuse/core';
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import type { ApiMode } from './api';
 import type { CampaignApi, CampaignStatus } from './api/contract';
+import AppIcon from './components/AppIcon.vue';
 import ApprovalStep from './components/ApprovalStep.vue';
 import AudienceStep from './components/AudienceStep.vue';
 import BriefStep from './components/BriefStep.vue';
@@ -250,7 +250,7 @@ function resolveFailure(resolution: FailureResolution) {
         aria-haspopup="dialog"
         @click="drawer?.open()"
       >
-        <Menu class="size-5" aria-hidden="true" />
+        <AppIcon name="list" size="md" />
       </Button>
       <h1>Smart Campaign Composer</h1>
       <InfoHint
@@ -318,7 +318,7 @@ function resolveFailure(resolution: FailureResolution) {
             />
           </template>
           <p v-if="progressStep === step.name" class="working">
-            <LoaderCircle class="spinner" aria-hidden="true" />
+            <AppIcon class="spinner" name="circle-notch" size="md" />
             {{ progressText }}
           </p>
           <ErrorNotice
@@ -441,9 +441,6 @@ h1 {
 }
 
 .working svg {
-  flex: none;
-  width: 20px;
-  height: 20px;
   color: var(--brand-action);
 }
 

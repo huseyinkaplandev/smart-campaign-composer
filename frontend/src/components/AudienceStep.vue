@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { Mail, MessageSquare, RefreshCw, Sparkles, TriangleAlert, Users } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import type { Campaign } from '../api/contract';
 import { formatNumber, toPercent } from '../format';
+import AppIcon from './AppIcon.vue';
 import EmptyState from './EmptyState.vue';
 import InfoHint from './InfoHint.vue';
 import RuleSummary from './RuleSummary.vue';
@@ -22,9 +22,9 @@ const emit = defineEmits<{ generate: [] }>();
 const metrics = computed(() => {
   const { matched, sms_eligible: smsEligible, email_eligible: emailEligible } = props.campaign;
   return [
-    { label: 'Eşleşen', value: matched, icon: Users, isTarget: true },
-    { label: 'SMS\'e uygun', value: smsEligible, icon: MessageSquare, isTarget: false },
-    { label: 'Email\'e uygun', value: emailEligible, icon: Mail, isTarget: false },
+    { label: 'Eşleşen', value: matched, icon: 'users' as const, isTarget: true },
+    { label: 'SMS\'e uygun', value: smsEligible, icon: 'chat-text' as const, isTarget: false },
+    { label: 'Email\'e uygun', value: emailEligible, icon: 'envelope-simple' as const, isTarget: false },
   ].map((metric) => {
     const percent = toPercent(metric.value ?? 0, matched ?? 0);
     const isBelowOne = percent === 0 && (metric.value ?? 0) > 0;
@@ -40,7 +40,7 @@ const metrics = computed(() => {
     <dl class="metrics">
       <Card v-for="metric in metrics" :key="metric.label" size="sm" class="metric">
         <dt>
-          <component :is="metric.icon" aria-hidden="true" />
+          <AppIcon :name="metric.icon" size="md" />
           {{ metric.label }}
           <InfoHint
             v-if="!metric.isTarget"
@@ -58,7 +58,7 @@ const metrics = computed(() => {
       </Card>
     </dl>
     <div v-if="props.campaign.unsupported_criteria.length > 0" class="unsupported">
-      <TriangleAlert aria-hidden="true" />
+      <AppIcon name="warning" size="md" />
       <div>
         <h3>Desteklenmeyen kriterler</h3>
         <p>Brief'teki şu kriterler kurala girmedi:</p>
@@ -80,8 +80,7 @@ const metrics = computed(() => {
       :disabled="props.isBusy"
       @click="emit('generate')"
     >
-      <Sparkles v-if="props.campaign.rule === null" aria-hidden="true" />
-      <RefreshCw v-else aria-hidden="true" />
+      <AppIcon :name="props.campaign.rule === null ? 'sparkle' : 'arrows-clockwise'" />
       {{ props.campaign.rule === null ? 'Kitle öner' : 'Kitleyi yeniden öner' }}
     </Button>
     <p v-if="props.campaign.content !== null" class="hint">
@@ -113,11 +112,6 @@ dt {
   font-weight: 500;
 }
 
-dt > svg {
-  width: 18px;
-  height: 18px;
-}
-
 .metric__value {
   font-size: 2rem;
   font-weight: 600;
@@ -141,9 +135,6 @@ dt > svg {
 }
 
 .unsupported > svg {
-  flex: none;
-  width: 20px;
-  height: 20px;
   margin-top: 2px;
 }
 </style>

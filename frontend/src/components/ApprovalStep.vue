@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { CircleCheck, Send } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import type { Campaign } from '../api/contract';
 import { formatNumber } from '../format';
+import AppIcon from './AppIcon.vue';
 import InfoHint from './InfoHint.vue';
+import StatusIcon from './StatusIcon.vue';
 
 const props = defineProps<{ campaign: Campaign; isBusy: boolean }>();
 const emit = defineEmits<{ approve: [] }>();
@@ -14,7 +15,7 @@ const isApproved = computed(() => props.campaign.status !== 'content_ready');
 
 <template>
   <p v-if="isApproved" class="approved">
-    <CircleCheck aria-hidden="true" />
+    <StatusIcon status="done" />
     Kampanya onaylandı.
   </p>
   <template v-else>
@@ -29,7 +30,7 @@ const isApproved = computed(() => props.campaign.status !== 'content_ready');
     </p>
     <div class="actions">
       <Button type="button" :disabled="props.isBusy" @click="emit('approve')">
-        <Send aria-hidden="true" />
+        <AppIcon name="paper-plane-tilt" />
         Onayla ve gönder
       </Button>
     </div>
@@ -43,11 +44,5 @@ const isApproved = computed(() => props.campaign.status !== 'content_ready');
   align-items: center;
   color: var(--brand-positive);
   font-weight: 600;
-}
-
-.approved svg {
-  flex: none;
-  width: 20px;
-  height: 20px;
 }
 </style>

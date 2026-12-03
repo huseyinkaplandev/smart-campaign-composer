@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { CircleAlert } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import type { Failure, FailureResolution } from '../failure';
+import AppIcon from './AppIcon.vue';
+import StatusIcon from './StatusIcon.vue';
 
 const props = defineProps<{ failure: Failure; isBusy: boolean }>();
 const emit = defineEmits<{ resolve: [resolution: FailureResolution] }>();
@@ -22,7 +23,8 @@ const actionLabel = computed(() =>
 <template>
   <div class="notice" :class="`notice--${props.failure.kind}`" role="alert">
     <p class="notice__title">
-      <CircleAlert aria-hidden="true" />
+      <AppIcon v-if="props.failure.kind === 'criteria'" name="warning" size="md" />
+      <StatusIcon v-else status="failed" />
       {{ props.failure.title }}
     </p>
     <p>{{ props.failure.message }}</p>
@@ -73,12 +75,6 @@ const actionLabel = computed(() =>
   gap: 8px;
   align-items: center;
   font-weight: 600;
-}
-
-.notice__title svg {
-  flex: none;
-  width: 20px;
-  height: 20px;
 }
 
 code {

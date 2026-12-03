@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { CalendarClock, MapPin } from '@lucide/vue';
 import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import type { SegmentRule } from '../api/contract';
 import { describeRule } from '../segment-rule';
+import AppIcon from './AppIcon.vue';
 
 const props = defineProps<{ rule: SegmentRule }>();
 
@@ -25,8 +25,9 @@ const formattedRule = computed(() => JSON.stringify(props.rule, null, 2));
       <ul class="rule__conditions" role="list">
         <li v-for="(condition, index) in description.conditions" :key="index">
           <Badge variant="secondary" class="rule__tag">
-            <MapPin v-if="condition.kind === 'attribute'" aria-hidden="true" />
-            <CalendarClock v-else aria-hidden="true" />
+            <AppIcon
+              :name="condition.kind === 'attribute' ? 'map-pin' : 'clock-counter-clockwise'"
+            />
             <span class="rule__label">{{ condition.label }}</span>
             <span class="rule__text">{{ condition.text }}</span>
           </Badge>
@@ -35,7 +36,10 @@ const formattedRule = computed(() => JSON.stringify(props.rule, null, 2));
     </template>
     <p v-else class="hint">Bu kural etiketlere çevrilemedi, ham hali aşağıda.</p>
     <details :open="description === null">
-      <summary>JSON'u göster</summary>
+      <summary>
+        <AppIcon name="caret-right" class="caret" />
+        JSON'u göster
+      </summary>
       <pre tabindex="0" aria-labelledby="rule-title">{{ formattedRule }}</pre>
     </details>
   </div>
@@ -70,7 +74,6 @@ const formattedRule = computed(() => JSON.stringify(props.rule, null, 2));
 }
 
 .rule__tag svg {
-  flex: none;
   color: var(--brand-action);
 }
 
@@ -88,6 +91,7 @@ details {
 
 summary {
   display: inline-flex;
+  gap: 8px;
   align-items: center;
   min-height: 44px;
   color: var(--brand-action);
@@ -95,19 +99,12 @@ summary {
   font-weight: 600;
 }
 
-summary::before {
-  width: 7px;
-  height: 7px;
-  margin-right: 10px;
-  border-right: 2px solid;
-  border-bottom: 2px solid;
-  content: '';
-  transform: rotate(-45deg);
+.caret {
   transition: transform var(--panel-duration) var(--panel-ease);
 }
 
-details[open] > summary::before {
-  transform: rotate(45deg);
+details[open] .caret {
+  transform: rotate(90deg);
 }
 
 summary::-webkit-details-marker {

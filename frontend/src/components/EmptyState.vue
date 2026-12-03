@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { Inbox } from '@lucide/vue';
+import AppIcon from './AppIcon.vue';
 
 const props = defineProps<{ text: string }>();
 </script>
 
 <template>
   <div class="empty">
-    <Inbox aria-hidden="true" />
+    <AppIcon name="tray" size="lg" />
     <p>{{ props.text }}</p>
   </div>
 </template>

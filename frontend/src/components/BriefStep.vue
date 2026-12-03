@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { PencilLine, Sparkles } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { BRIEF_MAX_CHARACTERS } from '../api/contract';
+import AppIcon from './AppIcon.vue';
 
 const brief = defineModel<string>({ required: true });
 
@@ -39,7 +39,7 @@ const isOverLimit = computed(() => characterCount.value > BRIEF_MAX_CHARACTERS);
     </p>
     <div class="actions">
       <Button type="submit" :disabled="props.isBusy">
-        <Sparkles aria-hidden="true" />
+        <AppIcon name="sparkle" />
         Kitle önerisi al
       </Button>
       <Button
@@ -57,7 +57,7 @@ const isOverLimit = computed(() => characterCount.value > BRIEF_MAX_CHARACTERS);
     <p class="text brief">{{ props.submittedBrief }}</p>
     <div v-if="props.canEdit" class="actions">
       <Button type="button" variant="outline" :disabled="props.isBusy" @click="emit('edit')">
-        <PencilLine aria-hidden="true" />
+        <AppIcon name="pencil-simple" />
         Brief'i değiştir
       </Button>
     </div>

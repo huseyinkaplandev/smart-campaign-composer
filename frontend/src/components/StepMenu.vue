@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Check, Lock, Send, X } from '@lucide/vue';
 import { computed } from 'vue';
 import {
   Stepper,
@@ -9,7 +8,9 @@ import {
   StepperSeparator,
   StepperTitle,
 } from '@/components/ui/stepper';
+import AppIcon from './AppIcon.vue';
 import InfoHint from './InfoHint.vue';
+import StatusIcon from './StatusIcon.vue';
 import type { StepState } from './StepSection.vue';
 
 export interface StepMenuItem {
@@ -22,7 +23,7 @@ const props = defineProps<{ items: StepMenuItem[] }>();
 const emit = defineEmits<{ navigate: [] }>();
 
 const STATE_LABELS: Record<StepState, string> = {
-  locked: 'bekliyor',
+  locked: 'kilitli',
   active: 'sırada',
   done: 'tamam',
   failed: 'başarısız',
@@ -36,9 +37,9 @@ const currentStep = computed(() => {
 </script>
 
 <template>
-  <div class="menu">
+  <div class="menu on-dark">
     <div class="menu__intro">
-      <span class="menu__mark" aria-hidden="true"><Send /></span>
+      <span class="menu__mark"><AppIcon name="paper-plane-tilt" size="md" /></span>
       <InfoHint
         is-on-dark
         label="Nasıl çalışır?"
@@ -66,10 +67,7 @@ const currentStep = computed(() => {
       >
         <a class="rail__link" :href="`#step-${item.name}`" @click="emit('navigate')">
           <StepperIndicator as="span" class="rail__marker" aria-hidden="true">
-            <Check v-if="item.state === 'done'" />
-            <X v-else-if="item.state === 'failed'" />
-            <Lock v-else-if="item.state === 'locked'" />
-            <template v-else>{{ index + 1 }}</template>
+            <StatusIcon :status="item.state" size="lg" :number="index + 1" />
           </StepperIndicator>
           <span class="rail__text">
             <StepperTitle as="span" class="rail__title">{{ item.title }}</StepperTitle>
@@ -114,11 +112,6 @@ const currentStep = computed(() => {
   color: #fff;
 }
 
-.menu__mark svg {
-  width: 20px;
-  height: 20px;
-}
-
 .rail {
   display: grid;
   gap: 4px;
@@ -152,19 +145,9 @@ const currentStep = computed(() => {
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid rgb(239 235 228 / 25%);
-  border-radius: 50%;
+  width: var(--icon-lg);
+  height: var(--icon-lg);
   background: transparent;
-  color: var(--panel-on-dark-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.rail__marker svg {
-  width: 16px;
-  height: 16px;
 }
 
 .rail__text {
@@ -186,11 +169,11 @@ const currentStep = computed(() => {
 /* From this marker to the next one, across the gap between the two links. */
 .rail__line {
   position: absolute;
-  top: calc(50% + 20px);
+  top: calc(50% + 18px);
   left: 27px;
   z-index: 1;
   width: 2px;
-  height: calc(100% - 36px);
+  height: calc(100% - 32px);
   border-radius: 1px;
   background: rgb(239 235 228 / 20%);
   pointer-events: none;
@@ -214,13 +197,6 @@ const currentStep = computed(() => {
   background: rgb(239 235 228 / 12%);
 }
 
-.rail__step--active .rail__marker {
-  border-color: transparent;
-  background: var(--brand-canvas);
-  color: var(--brand-ink);
-  box-shadow: 0 0 0 4px rgb(239 235 228 / 18%);
-}
-
 .rail__step--active .rail__title,
 .rail__step--done .rail__title,
 .rail__step--failed .rail__title {
@@ -229,18 +205,6 @@ const currentStep = computed(() => {
 
 .rail__step--active .rail__title {
   font-weight: 600;
-}
-
-.rail__step--done .rail__marker {
-  border-color: transparent;
-  background: var(--brand-mint);
-  color: var(--brand-ink);
-}
-
-.rail__step--failed .rail__marker {
-  border-color: transparent;
-  background: var(--panel-danger-surface);
-  color: var(--panel-danger);
 }
 
 .rail__step--locked .rail__link {

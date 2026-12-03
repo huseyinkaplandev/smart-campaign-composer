@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { CircleCheck, CircleX, LoaderCircle, Plus } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import type { Campaign } from '../api/contract';
+import type { Campaign, ChannelDelivery } from '../api/contract';
 import { formatNumber, toPercent } from '../format';
+import AppIcon from './AppIcon.vue';
 import InfoHint from './InfoHint.vue';
+import StatusIcon from './StatusIcon.vue';
+import type { Status } from './StatusIcon.vue';
 import StepSkeleton from './StepSkeleton.vue';
 
 const props = defineProps<{ campaign: Campaign; isBusy: boolean }>();
@@ -22,6 +24,16 @@ const statusText = computed(() => {
   }
 });
 
+function channelStatus(counts: ChannelDelivery, processed: number): Status {
+  if (processed === 0) {
+    return 'waiting';
+  }
+  if (processed < counts.total) {
+    return 'active';
+  }
+  return counts.sent === 0 ? 'failed' : 'done';
+}
+
 const rows = computed(() => {
   const { delivery } = props.campaign;
   const channels =
@@ -33,7 +45,12 @@ const rows = computed(() => {
         ];
   return channels.map((channel) => {
     const processed = channel.counts.sent + channel.counts.failed;
-    return { ...channel, processed, percent: toPercent(processed, channel.counts.total) };
+    return {
+      ...channel,
+      processed,
+      percent: toPercent(processed, channel.counts.total),
+      status: channelStatus(channel.counts, processed),
+    };
   });
 });
 
@@ -45,9 +62,9 @@ const isFinished = computed(
 <template>
   <div class="status-line">
     <p class="status" :class="`status--${props.campaign.status}`" role="status">
-      <CircleCheck v-if="props.campaign.status === 'completed'" aria-hidden="true" />
-      <CircleX v-else-if="props.campaign.status === 'failed'" aria-hidden="true" />
-      <LoaderCircle v-else class="spinner" aria-hidden="true" />
+      <StatusIcon v-if="props.campaign.status === 'completed'" status="done" />
+      <StatusIcon v-else-if="props.campaign.status === 'failed'" status="failed" />
+      <AppIcon v-else class="spinner" name="circle-notch" size="md" />
       {{ statusText }}
     </p>
     <InfoHint
@@ -60,7 +77,10 @@ const isFinished = computed(
     <div class="channels">
       <div v-for="row in rows" :key="row.label" class="channel">
         <p class="channel__line">
-          <span class="channel__label">{{ row.label }}</span>
+          <span class="channel__label">
+            <StatusIcon :status="row.status" />
+            {{ row.label }}
+          </span>
           <span class="hint">
             {{
               row.counts.total === 0
@@ -106,7 +126,7 @@ const isFinished = computed(
   <StepSkeleton v-else :blocks="2" height="72px" />
   <div v-if="isFinished" class="actions">
     <Button type="button" :disabled="props.isBusy" @click="emit('restart')">
-      <Plus aria-hidden="true" />
+      <AppIcon name="plus" />
       Yeni kampanya
     </Button>
   </div>
@@ -124,12 +144,6 @@ const isFinished = computed(
   gap: 8px;
   align-items: center;
   font-weight: 600;
-}
-
-.status svg {
-  flex: none;
-  width: 20px;
-  height: 20px;
 }
 
 .status--completed {
@@ -158,6 +172,9 @@ const isFinished = computed(
 }
 
 .channel__label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
   font-weight: 600;
 }
 

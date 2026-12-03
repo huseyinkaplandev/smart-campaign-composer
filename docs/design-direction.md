@@ -54,6 +54,20 @@ Bu dalda `DECISIONS.md`'ye yazılmadı; numarası ana dalda birleştirince veril
 - **Alternatif:** Aynı token'larla düz CSS ve elle yazılmış bileşenler; hazır görünümlü bir Vue bileşen kütüphanesi (Vuetify, PrimeVue).
 - **Neden:** Kod bizde durur, test id'leri ve roller kendi DOM'umuzda kalır, klavye ve ekran okuyucu davranışı Reka UI'dan gelir. Hazır görünümlü kütüphane marka token'larıyla çakışırdı. Bedeli: kopyalanan dosyalar proje stilinde değildir (çift tırnak, noktalı virgül yok) ve `cn`, `reka-ui`, `class-variance-authority` bağımlılıkları gelir. Her `add` sonrasında `style.css` ve `package.json` farkı elle kontrol edilir.
 
+## İkonlar ve durumlar
+
+Tek koleksiyon Phosphor (`ph`, MIT), normal kalınlık. SVG dosyaları better-icons CLI ile alınır, `frontend/src/icons/` altında durur ve derlemede satır içine girer; ikon paketi yoktur. Boyut ölçeği 16, 20 ve 32 px (`--icon-sm`, `--icon-md`, `--icon-lg`).
+
+| Durum | İkon | Renk token'ı |
+| --- | --- | --- |
+| Tamamlanan | `check-circle-fill` | `--status-done` |
+| Aktif | `circle-fill` (adımlarda numarayla) | `--status-active` |
+| Bekleyen | `circle` | `--status-waiting` |
+| Kilitli | `lock` | `--status-locked` |
+| Başarısız | `x-circle-fill` | `--status-failed` |
+
+Token'lar koyu yüzeyde (`.on-dark`: menü ve bildirim) açık değerini alır. Durum ikonu yalnızca `StatusIcon` ile çizilir.
+
 ## Bilerek almadıklarımız
 
 - Logo, görsel, ikon ve metinler.

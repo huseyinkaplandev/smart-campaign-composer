@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Mail, MessageSquare, RefreshCw, Sparkles } from '@lucide/vue';
 import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { CampaignContent } from '../api/contract';
 import { describeSms } from '../sms-info';
+import AppIcon from './AppIcon.vue';
 import EmptyState from './EmptyState.vue';
 import StepSkeleton from './StepSkeleton.vue';
 
@@ -24,7 +24,7 @@ const smsInfo = computed(() => (props.content === null ? null : describeSms(prop
   <div v-if="props.content !== null" class="previews">
     <article class="preview">
       <h3>
-        <MessageSquare aria-hidden="true" />
+        <AppIcon name="chat-text" size="md" />
         SMS
       </h3>
       <div class="phone">
@@ -37,7 +37,7 @@ const smsInfo = computed(() => (props.content === null ? null : describeSms(prop
     </article>
     <article class="preview">
       <h3>
-        <Mail aria-hidden="true" />
+        <AppIcon name="envelope-simple" size="md" />
         Email
       </h3>
       <dl class="mail">
@@ -66,8 +66,7 @@ const smsInfo = computed(() => (props.content === null ? null : describeSms(prop
       :disabled="props.isBusy"
       @click="emit('generate')"
     >
-      <Sparkles v-if="props.content === null" aria-hidden="true" />
-      <RefreshCw v-else aria-hidden="true" />
+      <AppIcon :name="props.content === null ? 'sparkle' : 'arrows-clockwise'" />
       {{ props.content === null ? 'İçerik üret' : 'İçeriği yeniden üret' }}
     </Button>
   </div>
@@ -94,8 +93,6 @@ h3 {
 }
 
 h3 svg {
-  width: 18px;
-  height: 18px;
   color: var(--brand-muted);
 }
 
