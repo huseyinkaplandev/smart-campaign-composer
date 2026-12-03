@@ -4,7 +4,7 @@ import { useMediaQuery } from '@vueuse/core';
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import type { ApiMode } from './api';
-import type { CampaignApi } from './api/contract';
+import type { CampaignApi, CampaignStatus } from './api/contract';
 import ApprovalStep from './components/ApprovalStep.vue';
 import AudienceStep from './components/AudienceStep.vue';
 import BriefStep from './components/BriefStep.vue';
@@ -64,6 +64,15 @@ const SUCCESS_TOASTS: Record<CampaignAction, string | null> = {
   approve: 'Onay alındı, gönderim başladı',
 };
 
+const DELIVERY_STATES: Record<CampaignStatus, StepState> = {
+  draft: 'locked',
+  audience_ready: 'locked',
+  content_ready: 'locked',
+  sending: 'active',
+  completed: 'done',
+  failed: 'failed',
+};
+
 const progressText = computed(() =>
   pendingAction.value === null ? '' : PROGRESS_TEXTS[pendingAction.value]
 );
@@ -96,7 +105,7 @@ const stepStates = computed<Record<StepName, StepState>>(() => {
     audience: shown.rule === null ? 'active' : 'done',
     content: shown.rule === null ? 'locked' : shown.content === null ? 'active' : 'done',
     approval: isSent ? 'done' : afterContent,
-    delivery: !isSent ? 'locked' : shown.status === 'sending' ? 'active' : 'done',
+    delivery: DELIVERY_STATES[shown.status],
   };
 });
 

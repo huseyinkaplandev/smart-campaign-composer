@@ -190,6 +190,15 @@ describe('campaign flow', () => {
     expect(api.getCampaign).toHaveBeenCalledTimes(2);
   });
 
+  it('does not count the delivery of a failed campaign as a done step', async () => {
+    api.getCampaign.mockResolvedValue(campaignWith({ status: 'failed', delivery: deliveryOf(0, 0) }));
+    await reachContent();
+    await click('Onayla ve gönder');
+    await flushPromises();
+    expect(step('delivery').classes()).toContain('step--failed');
+    expect(wrapper.get('aside').text()).toContain('4 / 5 adım tamam');
+  });
+
   it('stops polling when the campaign failed', async () => {
     api.getCampaign.mockResolvedValue(campaignWith({ status: 'failed', delivery: deliveryOf(0, 0) }));
     await reachContent();

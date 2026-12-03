@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Check, Lock } from '@lucide/vue';
+import { Check, Lock, X } from '@lucide/vue';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import InfoHint from './InfoHint.vue';
 
-export type StepState = 'locked' | 'active' | 'done';
+export type StepState = 'locked' | 'active' | 'done' | 'failed';
 
 const props = defineProps<{
   number: number;
@@ -25,6 +25,7 @@ const props = defineProps<{
       <CardHeader class="step__header px-6">
         <span class="step__number" aria-hidden="true">
           <Check v-if="props.state === 'done'" />
+          <X v-else-if="props.state === 'failed'" />
           <Lock v-else-if="props.state === 'locked'" />
           <template v-else>{{ props.number }}</template>
         </span>
@@ -79,6 +80,11 @@ const props = defineProps<{
 .step--done .step__number {
   background: var(--panel-positive-surface);
   color: var(--brand-positive);
+}
+
+.step--failed .step__number {
+  background: var(--panel-danger-surface);
+  color: var(--panel-danger);
 }
 
 .step--locked .step__number {

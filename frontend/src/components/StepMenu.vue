@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Lock, Send } from '@lucide/vue';
+import { Check, Lock, Send, X } from '@lucide/vue';
 import { computed } from 'vue';
 import {
   Stepper,
@@ -25,9 +25,10 @@ const STATE_LABELS: Record<StepState, string> = {
   locked: 'bekliyor',
   active: 'sırada',
   done: 'tamam',
+  failed: 'başarısız',
 };
 
-// Past the last step when no step is active: the whole flow is done.
+// Past the last step when no step is active: the whole flow is over.
 const currentStep = computed(() => {
   const index = props.items.findIndex((item) => item.state === 'active');
   return index === -1 ? props.items.length + 1 : index + 1;
@@ -66,6 +67,7 @@ const currentStep = computed(() => {
         <a class="rail__link" :href="`#step-${item.name}`" @click="emit('navigate')">
           <StepperIndicator as="span" class="rail__marker" aria-hidden="true">
             <Check v-if="item.state === 'done'" />
+            <X v-else-if="item.state === 'failed'" />
             <Lock v-else-if="item.state === 'locked'" />
             <template v-else>{{ index + 1 }}</template>
           </StepperIndicator>
@@ -220,7 +222,8 @@ const currentStep = computed(() => {
 }
 
 .rail__step--active .rail__title,
-.rail__step--done .rail__title {
+.rail__step--done .rail__title,
+.rail__step--failed .rail__title {
   color: var(--brand-canvas);
 }
 
@@ -232,6 +235,12 @@ const currentStep = computed(() => {
   border-color: transparent;
   background: var(--brand-mint);
   color: var(--brand-ink);
+}
+
+.rail__step--failed .rail__marker {
+  border-color: transparent;
+  background: var(--panel-danger-surface);
+  color: var(--panel-danger);
 }
 
 .rail__step--locked .rail__link {
