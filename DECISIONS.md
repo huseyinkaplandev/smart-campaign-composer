@@ -69,7 +69,7 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Neden:** Brief'teki gereksinim 160 karakter. Türkçe karakterlerin UCS-2'ye düşürüp segment sayısını artırdığını göstermek pazarlamacıya maliyet bilgisi verir, kuralı değiştirmez.
 
 ### 11. Limit kontrolü alıcı bazında render ile
-- **Karar:** Onay anında snapshot'taki her alıcı için mesaj render edilir ve kanal limitlerine (SMS 160, email konusu 80) göre kontrol edilir. Limiti aşan alıcı varsa onay reddedilir ve kaç kişi olduğu gösterilir.
+- **Karar:** Onay anında snapshot'taki her alıcı için mesaj render edilir ve kanal limitlerine (SMS 160, email konusu 80, preheader 120, email gövdesi 2000) göre, satır yazılmadan önce kontrol edilir. Limiti aşan alıcı varsa onay `recipient_overflow` ile reddedilir; `overflow_count`, en az bir mesajı limiti aşan farklı kişi sayısıdır. Sözleşmedeki alıcı sınırı budur; alıcı sayısına üst sınır yoktur.
 - **Alternatif:** Değişkenleri en uzun olası değerle render edip tahmin yürütmek; gönderim anında limiti aşan mesajı kırpmak.
 - **Neden:** Tahmin değil, kesin sonuç. Onaydan geçen kampanyada gönderim sırasında limit aşımı olamaz. Kırpma ise mesajın anlamını bozabilir ve insan bunu görmeden gönderilir.
 
@@ -88,9 +88,9 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 ## Gönderim
 
 ### 14. Idempotency anahtarı
-- **Karar:** Idempotency anahtarı `campaign_id + channel + user_id`. Bu anahtar DB'de unique constraint ile korunur ve mock provider'a idempotency key header olarak da gönderilir.
-- **Alternatif:** Mesaj içeriğinin hash'ini anahtar olarak kullanmak.
-- **Neden:** Asıl çift gönderim riski retry ve timeout'tan gelir (provider mesajı aldı mı bilinmez). İçerik hash'i, farklı kampanyalarda aynı metnin meşru tekrarını yanlışlıkla engellerdi.
+- **Karar:** `UNIQUE (campaign_id, channel, user_id)` alıcı ve kanal başına tek satır bırakır. Provider'a `Idempotency-Key` olarak satırın kimliği (uuid) gider; tüm denemelerde aynıdır.
+- **Alternatif:** Anahtar olarak `campaign_id:channel:user_id` göndermek (ilk karar buydu); mesaj içeriğinin hash'i.
+- **Neden:** Asıl çift gönderim riski retry ve timeout'tan gelir (provider mesajı aldı mı bilinmez). İçerik hash'i, farklı kampanyalarda aynı metnin meşru tekrarını yanlışlıkla engellerdi. Satır kimliği unique kısıtla birebir aynı şeyi tanımlar, iç kimlikleri dışarı vermez.
 
 ### 15. Rate limit
 - **Karar:** Kanal başına saniyede en fazla 100 mesaj, tüm kampanyalar için ortak. Retry'lar da bu limite dahil. Limiter süreç içinde çalışır ve tek bir worker süreci vardır. **Sınır:** Birden fazla worker süreci çalıştırılırsa limit süreç başına uygulanır ve aşılabilir. Yatay ölçekleme için paylaşılan (ör. Redis tabanlı) bir limiter gerekir.
@@ -135,10 +135,10 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Alternatif:** Redis Streams; River (Postgres tabanlı job kütüphanesi).
 - **Neden:** Kuyruğa alma snapshot'ı yazan transaction'ın içinde kalır, "DB commit oldu ama kuyruğa yazılmadı" ara durumu oluşmaz. Durumun tek kaynağı vardır. Kanal başına 100 mesaj/s için yeterli.
 
-### 22. api ve worker ayrı süreç, aynı binary
-- **Karar:** `api` ve `worker` aynı Go binary'sinin subcommand'ları, compose'ta ayrı container.
-- **Alternatif:** Tek süreç; ayrı binary'ler.
-- **Neden:** Worker tek başına restart edilerek "tekrar gönderim yok" iddiası test edilebilir. Tek binary build ve paylaşılan kodu basit tutar.
+### 22. Worker api sürecinin içinde
+- **Karar:** Worker, `server api` içinde goroutine olarak çalışır; ayrı subcommand ve container yoktur. Kapanışta context iptal edilir ve worker beklenir, sonra DB bağlantısı kapanır. **Sınır:** api ikinci replica ile çalıştırılırsa hız sınırı süreç başına uygulanır (#15); çift gönderim yine olmaz.
+- **Alternatif:** Ayrı `worker` subcommand'ı ve container (ilk karar buydu).
+- **Neden:** Tek süreç kurulumu basit tutar, sunucu ayaktaysa kuyruk da işler. "Tekrar gönderim yok" iddiası restart yerine testte sınanır: iki worker, takılı satır ve kapanış.
 
 ### 23. Dashboard sayılarının kaynağı: DB sorgusu
 - **Karar:** `GET /api/campaigns/{id}` her istekte `messages`'ı `GROUP BY channel, status` ile okur; `delivery` sayıları buradan gelir. Gönderilmekte olan mesaj `queued` sayılır; `total = queued + sent + failed`.
@@ -184,10 +184,10 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 
 ## Gönderim güvenilirliği
 
-### 30. Rate limiter burst'ü
-- **Karar:** Kural: kanal başına herhangi bir 1 saniyelik pencerede en fazla 100 mesaj (retry dahil). Uygulama: token bucket, rate 95/s, burst 5 (`rate + burst ≤ 100`). Nominal hızın 95/s olması kabul edilen bedeldir. Test, fake clock ile her kaydırmalı 1 saniyelik pencereyi ölçer.
-- **Alternatif:** rate 100/s, burst 100; rate 99/s, burst 1.
-- **Neden:** Burst 100 olursa dolu bucket ilk saniyede 200'e yakın mesaj çıkarır. `rate + burst ≤ 100` her pencere için limiti garanti eder. Burst 1 neredeyse tam hız verir ama hiç esneklik bırakmaz; 5 mesajlık burst 5/s hız kaybına değer.
+### 30. Hız sınırı: kanal başına ticker
+- **Karar:** Kural: kanal başına herhangi bir 1 saniyelik pencerede en fazla 100 mesaj (retry dahil). Uygulama: kanal başına tek `time.Ticker`, saniyede 95 tik; her çağrı bir tik harcar. Test, sahte saatle her kaydırmalı 1 saniyelik pencereyi ölçer. **Sınır:** Sınır, çağrının başladığı ana uygulanır; ağdaki gecikme farkı ölçülmez, 95 ile 100 arasındaki pay bunun içindir.
+- **Alternatif:** Token bucket, rate 95/s, burst 5 (ilk karar buydu); rate 100/s, burst 100.
+- **Neden:** Ticker en fazla bir tik biriktirir, bu yüzden boş geçen süre burst'e dönüşmez ve ek bağımlılık gerekmez. Burst 100 olsaydı ilk saniyede 200'e yakın mesaj çıkardı.
 
 ### 31. 429 kanalı duraklatır, deneme sayısını tüketmez
 - **Karar:** 429 alınınca kanal `Retry-After` kadar duraklatılır, mesaj deneme sayısı artmadan kuyruğa döner. Deneme sayısını yalnız 5xx ve timeout tüketir. **Sınır:** Provider sürekli 429 dönerse kampanya bitmez ve iptal edilemez (#17).
@@ -379,6 +379,31 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Neden:** Frontend bu sözleşmeye göre yazıldı; tek kaynak olmazsa iki taraf ayrışır. `POST /api/segments/count` sözleşmede yoktur, davranışı değişmedi.
 
 ### 67. Smoke script
-- **Karar:** `make smoke` api'yi mock modda ayağa kaldırır ve `scripts/smoke.sh`'ı çalıştırır: create, segment, content ve get adımları sırayla çağrılır, her yanıtın anahtarları birebir ve tipleri sözleşmeye göre `jq` ile kontrol edilir. Sunucu mock modda değilse script ilk adımda durur; bunu olmayan bir kampanyaya bilinmeyen senaryo göndererek anlar, model çağrılmaz. `make verify`'a girmez.
+- **Karar:** `make smoke` api'yi mock modda ayağa kaldırır ve `scripts/smoke.sh`'ı çalıştırır: create, segment, content, approve ve kampanya `completed` olana kadar get adımları sırayla çağrılır, her yanıtın anahtarları birebir ve tipleri sözleşmeye göre `jq` ile kontrol edilir. Sunucu mock modda değilse script ilk adımda durur; bunu olmayan bir kampanyaya bilinmeyen senaryo göndererek anlar, model çağrılmaz. `make verify`'a girmez.
 - **Alternatif:** Aynı kontrolü yalnız Go testinde yapmak; e2e aracı eklemek.
 - **Neden:** Go testleri handler'ı süreç içinde sınar; smoke gerçek container'ı, migration'ı ve compose ayarını da geçer. Docker imajı derlediği için Stop hook'a ağırdır.
+
+### 68. Onay tek transaction'da, her şeyi yeniden kontrol eder
+- **Karar:** Onay kampanya satırını `FOR UPDATE` ile kilitler; yalnız `content_ready`'de çalışır. Aynı transaction içinde içerik `content.Validate` ile (bilinmeyen yer tutucu dahil), kural `segment.Parse` ve `UnknownCities` ile yeniden doğrulanır, kitle sorgusu izin koşullarıyla (#45) yeniden çalışır, mesajlar render edilip sayılır, sonra satırlar `COPY` ile yazılır ve durum `Transition` ile `sending` olur. Kitle boşsa 422 `audience_empty`, limit aşılırsa 422 `recipient_overflow` (#11); hepsinde durum `content_ready` kalır. Kayıtlı içerik ya da kural doğrulamadan geçmezse sözleşmede kodu olmadığı için 500 `internal_error`.
+- **Alternatif:** İçerik adımında saklanan sayılara güvenmek; geçersiz kayıt için sözleşmeye yeni bir kod eklemek.
+- **Neden:** Gösterilen sayılar onaydan eskidir; izin geri çekilmiş olabilir. Geçersiz kayıt yalnız yazımdan sonra kurallar değişirse ya da DB elle değiştirilirse oluşur; kullanıcı hatası değildir.
+
+### 69. Alıcı adresi ve metin satırda donar
+- **Karar:** `messages` satırı alıcı adresini, render edilmiş konu, preheader ve gövdeyi taşır; worker kullanıcı tablosunu okumaz. Değişkenler tek geçişte doldurulur, değerdeki boşluk ve satır sonları tek boşluğa iner, boş değer #12'deki sabit metne döner. DB kısıtları SMS ve konu sınırını, boş gövdeyi ve kanala uymayan alanları ayrıca reddeder.
+- **Alternatif:** Gönderim anında kullanıcıyı okuyup render etmek.
+- **Neden:** İnsan bu kitleyi onayladı; sonradan değişen adres ya da ad, kontrol edilmemiş bir mesaj üretirdi. Tek geçiş, adı `{{city}}` olan bir kullanıcının metne değişken sokmasını engeller. **Sınır:** Onaydan sonra geri çekilen izin, satır kuyruktaysa gönderimi durdurmaz (#17).
+
+### 70. Claim, sonuç yazımı ve retry
+- **Karar:** Claim tek bir autocommit ifadesidir: `FOR UPDATE SKIP LOCKED` ile seçer, `sending` yapar, yeni `claim_id` ve `locked_until` yazar; provider ondan sonra, kilitsiz çağrılır. Sonuç yalnız `claim_id` hâlâ aynıysa yazılır ve DB hatasında 5 saniye boyunca yeniden denenir. Deneme en fazla 5; `attempts` ve `next_attempt_at` satırdadır, bekleme 1 saniyeden ikiye katlanır (en çok 1 dakika, yarısına kadar rastgele kısalır). Reddedilen mesaj (408 ve 429 dışında 4xx) hemen `failed` olur. Süresi dolan `sending` satırları 5 saniyede bir ve açılışta kuyruğa döner; kapanışta yarıda kesilen çağrının satırı da böyle döner, deneme sayısı artmaz.
+- **Alternatif:** Transaction'ı provider çağrısı boyunca açık tutmak; kapanışta kesilen satırı hemen geri bırakmak.
+- **Neden:** Açık transaction bağlantıyı ve kilidi provider hızına bağlar. Kesilen çağrının sonucu bilinmez; lease beklemek aynı anahtarla tekrarın ilk çağrı bittikten sonra gitmesini sağlar. **Sınır:** Worker at-least-once'tır; lease içinde sonucu yazılamayan mesaj yeniden çağrılır, çift gönderimi provider'ın anahtar kontrolü engeller.
+
+### 71. Kampanya bitişi tek UPDATE
+- **Karar:** `campaign.FinishDelivered` bekleyen mesajı kalmayan tüm `sending` kampanyaları tek ifadeyle bitirir: en az bir `sent` varsa `completed`, yoksa `failed`. Her partiden sonra, 5 saniyede bir ve açılışta çalışır.
+- **Alternatif:** Son mesajı yazan worker'ın kampanyayı bitirmesi; sayaç kolonu.
+- **Neden:** "Son mesaj" iki worker ve iki kanal arasında yarışır; sonuç ile bitiş arasında ölen süreç kampanyayı sonsuza kadar `sending` bırakır. İfade idempotenttir, kaç kez çalıştığı önemli değildir. `Transition`'ın toplu halidir, yine `WHERE status = 'sending'` ile geçer.
+
+### 72. Mock provider
+- **Karar:** `cmd/mockprovider` ayrı binary, aynı imajda ve compose'ta ayrı servistir. `MOCK_PROVIDER_ERROR_RATE` (0.1) ve `MOCK_PROVIDER_LATENCY` (50ms) ile ayarlanır; hataların yarısı mesaj kabul edildikten sonra verilir. Aynı anahtar ikinci kez gelirse yeniden kabul edilmez, ilk mesaj kimliği döner. `PROVIDER_URL` api için zorunludur.
+- **Alternatif:** Mock'u api süreci içinde tutmak; hataları yalnız kabulden önce vermek.
+- **Neden:** Kabulden sonraki hata, timeout'un en tehlikeli halidir: mesaj gitmiştir ama worker bilmez; anahtar ancak böyle sınanır. **Sınır:** Anahtarlar bellektedir, restart'ta unutulur. Mock 429 üretmez; 429 yolu `httptest` ile sınanır (#31).

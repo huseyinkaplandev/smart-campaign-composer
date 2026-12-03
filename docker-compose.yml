@@ -50,11 +50,24 @@ services:
       LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-}
       LLM_TIMEOUT: ${LLM_TIMEOUT:-}
       LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-}
+      PROVIDER_URL: http://mock-provider:8090
     ports:
       - "${API_PORT:-8080}:8080"
     depends_on:
       migrate:
         condition: service_completed_successfully
+      mock-provider:
+        condition: service_started
+
+  mock-provider:
+    build:
+      context: ./backend
+      target: runtime
+    image: smart-campaign-composer/server
+    entrypoint: ["/mockprovider"]
+    environment:
+      MOCK_PROVIDER_ERROR_RATE: ${MOCK_PROVIDER_ERROR_RATE:-0.1}
+      MOCK_PROVIDER_LATENCY: ${MOCK_PROVIDER_LATENCY:-50ms}
 
   web:
     build:

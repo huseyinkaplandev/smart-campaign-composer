@@ -9,9 +9,9 @@ Core principle: **the LLM proposes, the backend enforces the rules, the human ap
 - `DECISIONS.md` — every decision with its alternative and reason. Source of truth for "why".
 - `docs/architecture.md` — services, data model, state machine, request path, delivery timing rules.
 - `docs/plan.md` — slices D1..D10 with status.
-- `backend/cmd/server` — one binary: `api`, `worker`, `migrate`, `seed` subcommands.
+- `backend/cmd/server` — one binary: `api` (also runs the delivery worker), `migrate`, `seed` subcommands.
 - `backend/cmd/mockprovider` — mock SMS/email provider.
-- `backend/internal/` — `segment` (DSL validate/compile), `content` (schema, render, limits), `llm` (interface, claude, mock), `campaign` (state machine, approve), `delivery` (queue, limiter, worker), `httpapi`, `store`.
+- `backend/internal/` — `segment` (DSL validate/compile), `content` (schema, render, limits), `llm` (interface, claude, mock), `campaign` (state machine, approve), `delivery` (queue, ticker, provider client, worker), `mockprovider`, `httpapi`, `store`.
 - `backend/migrations/`, `frontend/` (Vue 3 + Vite + TypeScript).
 
 ## Commands
@@ -26,10 +26,10 @@ Core principle: **the LLM proposes, the backend enforces the rules, the human ap
 
 1. LLM output never becomes SQL. Only the compiled segment DSL runs, with bound parameters.
 2. No LLM output is persisted as usable before the validator passes. No silent truncation or auto-fix.
-3. Campaign status changes only through the transition function (`WHERE status = $from`).
+3. Campaign status changes only through `campaign.Transition` and its set form `campaign.FinishDelivered` (both `WHERE status = $from`).
 4. `messages` rows are inserted only by the approve transaction. Never relax `UNIQUE (campaign_id, channel, user_id)`.
 5. Consent filtering lives in the snapshot query, never only in the UI.
-6. Delivery timing: at most 100 messages per channel in any 1-second window, retries included (rate 95/s, burst 5); provider timeout < lease; 429 pauses the channel and does not consume attempts.
+6. Delivery timing: at most 100 messages per channel in any 1-second window, retries included (one ticker per channel, 95/s); provider timeout < lease; 429 pauses the channel and does not consume attempts.
 7. Tests never call the real Anthropic API. The Claude adapter is tested with `httptest` and recorded responses.
 8. A test that needs Postgres fails, not skips, when the database is missing.
 9. Claude API and SDK shapes are verified against the official docs before use, not written from memory.

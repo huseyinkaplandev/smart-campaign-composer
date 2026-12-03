@@ -21,6 +21,9 @@ const (
 	StatusDraft         Status = "draft"
 	StatusAudienceReady Status = "audience_ready"
 	StatusContentReady  Status = "content_ready"
+	StatusSending       Status = "sending"
+	StatusCompleted     Status = "completed"
+	StatusFailed        Status = "failed"
 )
 
 var (
@@ -49,7 +52,8 @@ type Segment struct {
 }
 
 // Detail is everything a reader of a campaign sees. The pointers and Rule are
-// nil until a segment exists, Content is nil until content exists.
+// nil until a segment exists, Content is nil until content exists, Delivery is
+// nil until the campaign is approved.
 type Detail struct {
 	Campaign
 	Rule                json.RawMessage
@@ -58,6 +62,22 @@ type Detail struct {
 	SMSEligible         *int64
 	EmailEligible       *int64
 	Content             *content.Content
+	Delivery            *Delivery
+}
+
+// Delivery holds the message counts of both channels.
+type Delivery struct {
+	SMS   ChannelCounts `json:"sms"`
+	Email ChannelCounts `json:"email"`
+}
+
+// ChannelCounts are the messages of one channel. A message that is being sent
+// or waits for a retry counts as queued, so Total = Queued + Sent + Failed.
+type ChannelCounts struct {
+	Total  int64 `json:"total"`
+	Queued int64 `json:"queued"`
+	Sent   int64 `json:"sent"`
+	Failed int64 `json:"failed"`
 }
 
 // Create inserts a draft campaign.
@@ -85,21 +105,33 @@ func Get(ctx context.Context, pool *pgxpool.Pool, id int64) (Campaign, error) {
 	return found, nil
 }
 
-// GetDetail returns the campaign with its segment and content, read in one
-// statement, or ErrNotFound.
+// GetDetail returns the campaign with its segment, content and message counts,
+// read in one statement, or ErrNotFound.
 func GetDetail(ctx context.Context, pool *pgxpool.Pool, id int64) (Detail, error) {
 	found := Detail{Campaign: Campaign{ID: id}, UnsupportedCriteria: []string{}}
 	var rule, criteria []byte
 	var smsBody, subject, preheader, emailBody *string
+	var delivery Delivery
 	err := pool.QueryRow(ctx,
 		`SELECT c.brief, c.status, c.segment_rule, c.unsupported_criteria,
 		        c.matched_count, c.sms_eligible_count, c.email_eligible_count,
-		        t.sms_body, t.email_subject, t.email_preheader, t.email_body
-		 FROM campaigns c LEFT JOIN campaign_contents t ON t.campaign_id = c.id
+		        t.sms_body, t.email_subject, t.email_preheader, t.email_body,
+		        d.sms_queued, d.sms_sent, d.sms_failed, d.email_queued, d.email_sent, d.email_failed
+		 FROM campaigns c LEFT JOIN campaign_contents t ON t.campaign_id = c.id,
+		 LATERAL (
+		     SELECT count(*) FILTER (WHERE channel = 'sms' AND m.status IN ('queued', 'sending')) AS sms_queued,
+		            count(*) FILTER (WHERE channel = 'sms' AND m.status = 'sent') AS sms_sent,
+		            count(*) FILTER (WHERE channel = 'sms' AND m.status = 'failed') AS sms_failed,
+		            count(*) FILTER (WHERE channel = 'email' AND m.status IN ('queued', 'sending')) AS email_queued,
+		            count(*) FILTER (WHERE channel = 'email' AND m.status = 'sent') AS email_sent,
+		            count(*) FILTER (WHERE channel = 'email' AND m.status = 'failed') AS email_failed
+		     FROM messages m WHERE m.campaign_id = c.id) d
 		 WHERE c.id = $1`, id).
 		Scan(&found.Brief, &found.Status, &rule, &criteria,
 			&found.Matched, &found.SMSEligible, &found.EmailEligible,
-			&smsBody, &subject, &preheader, &emailBody)
+			&smsBody, &subject, &preheader, &emailBody,
+			&delivery.SMS.Queued, &delivery.SMS.Sent, &delivery.SMS.Failed,
+			&delivery.Email.Queued, &delivery.Email.Sent, &delivery.Email.Failed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Detail{}, ErrNotFound
 	}
@@ -117,6 +149,12 @@ func GetDetail(ctx context.Context, pool *pgxpool.Pool, id int64) (Detail, error
 			SMS:   content.SMS{Body: *smsBody},
 			Email: content.Email{Subject: *subject, Preheader: *preheader, Body: *emailBody},
 		}
+	}
+	switch found.Status {
+	case StatusSending, StatusCompleted, StatusFailed:
+		delivery.SMS.Total = delivery.SMS.Queued + delivery.SMS.Sent + delivery.SMS.Failed
+		delivery.Email.Total = delivery.Email.Queued + delivery.Email.Sent + delivery.Email.Failed
+		found.Delivery = &delivery
 	}
 	return found, nil
 }

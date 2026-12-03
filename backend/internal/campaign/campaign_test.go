@@ -166,7 +166,7 @@ func TestCreateRejectsBlankBriefWithTheDatabaseCheck(t *testing.T) {
 	}
 }
 
-func TestSchemaRejectsStatusesNoTransitionUsesYet(t *testing.T) {
+func TestSchemaAcceptsOnlyTheStatusesOfTheStateMachine(t *testing.T) {
 	database := storetest.NewDB(t)
 	ctx := context.Background()
 
@@ -179,7 +179,12 @@ func TestSchemaRejectsStatusesNoTransitionUsesYet(t *testing.T) {
 		t.Fatalf("default status = %q, want draft", defaultStatus)
 	}
 
-	for _, status := range []string{"sending", "completed", "failed", "cancelled", "DRAFT", ""} {
+	for _, status := range []string{"draft", "audience_ready", "content_ready", "sending", "completed", "failed"} {
+		if _, err := database.Pool.Exec(ctx, `INSERT INTO campaigns (brief, status) VALUES ('x', $1)`, status); err != nil {
+			t.Fatalf("insert with status %q: %v", status, err)
+		}
+	}
+	for _, status := range []string{"cancelled", "queued", "approved", "DRAFT", ""} {
 		_, err := database.Pool.Exec(ctx, `INSERT INTO campaigns (brief, status) VALUES ('x', $1)`, status)
 		var pgError *pgconn.PgError
 		if !errors.As(err, &pgError) || pgError.Code != checkViolation {

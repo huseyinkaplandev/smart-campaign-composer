@@ -22,18 +22,27 @@ const citiesSQL = `SELECT DISTINCT city COLLATE "C" AS city FROM users ORDER BY 
 func LoadCities(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 	var cities []string
 	err := readOnly(ctx, pool, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, citiesSQL)
-		if err != nil {
-			return err
-		}
-		cities, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		var err error
+		cities, err = queryCities(ctx, tx)
 		return err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("load cities: %w", err)
+		return nil, err
 	}
 	if len(cities) == 0 {
 		return nil, ErrNoCities
+	}
+	return cities, nil
+}
+
+func queryCities(ctx context.Context, tx pgx.Tx) ([]string, error) {
+	rows, err := tx.Query(ctx, citiesSQL)
+	if err != nil {
+		return nil, fmt.Errorf("load cities: %w", err)
+	}
+	cities, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("load cities: %w", err)
 	}
 	return cities, nil
 }

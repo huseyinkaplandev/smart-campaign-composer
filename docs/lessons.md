@@ -49,6 +49,13 @@ Dilimlerde yaşanan hatalar. Her satır: ne oldu, neden oldu, şimdi ne yakalıy
 
 - Yeni `security_contentgen_test.go` bir Bash heredoc ile yazılmak istendi; izin denetimi reddetti, hiçbir şey yazılmadı. Neden: `ask` kuralı yeni güvenlik testi dosyasını da kapsar (#49), tek komutta diğer dosyalarla birlikte yazılıyordu. Önlem: CLAUDE.md kuralı; `security*_test.go` yeni de olsa yalnız Write/Edit ile yazılır. Kural, test edilemez.
 
+## D5-D7
+
+- `messages_email_parts` kısıtı konusu olan bir SMS satırını kabul ediyordu. Neden: `channel = 'email'` ile null karşılaştırması tek boolean eşitliğe sıkıştırılmıştı, kısmi dolu satır eşitliği bozmuyordu. Önlem: kısıt `CASE` ile yazıldı; `TestSecurityGateMessageRowsKeepTheLimits`.
+- Sonuç yazımı tek denemede vazgeçiyordu; geçici bir DB hatası mesajın lease sonunda ikinci kez çağrılmasına yol açıyordu. Neden: yazım hatası yalnız loglanıyordu; testler worker logunu attığı için de görünmüyordu (yük altındaki kırmızı koşu araştırılınca bulundu). Önlem: `TestWorkerWritesAResultAgainAfterADatabaseError`; testlerde worker logu `t.Output()`'a gider.
+- `TestAPIProcessNeedsTheProvider` kod yokken yeşildi. Neden: 8080 dolu olduğu için süreç zaten hata veriyordu, test hatanın hangisi olduğuna bakmıyordu. Önlem: test `HTTP_ADDR` olarak `127.0.0.1:0` kullanır; stub'a karşı kırmızı görüldü.
+- Test yardımcısı kampanyayı önce `sending` yapıp mesajları sonra ekliyordu; çalışan worker boş kampanyayı `failed` yapıyordu. Neden: bitiş sorgusu mesajsız kampanyayı bitmiş sayar. Önlem: yardımcı durumu en son yazar; üründe onay mesajları ve durumu tek transaction'da yazar (`TestConcurrentApprovalsLetOneThrough`).
+
 ## Çalışma düzeni
 
 - Edit aracı `old_string` içindeki escape metnini de decode etti; eşleşme bulunamadı. Neden: Write'taki decode Edit'in arama metninde de var. Önlem: kaynakta escape metni tutulmaz, girdiler kod noktasından ve `jsonEscape` ile kurulur; `TestSecurityGateInputsAreReal` ve `scripts/check-invisible.pl` bozulmayı yakalar (#48).

@@ -1,8 +1,9 @@
 #!/bin/sh
 # Walks one campaign through the API in mock mode and compares every answer
-# with the API contract: create, segment, content, get. Exact keys and types;
-# an extra or missing field fails. Never calls the real model: it stops when
-# the server is not in mock mode. Needs curl and jq. POSIX sh.
+# with the API contract: create, segment, content, approve and get until
+# delivery ends. Exact keys and types; an extra or missing field fails. Never
+# calls the real model: it stops when the server is not in mock mode. Needs curl
+# and jq. POSIX sh.
 set -eu
 
 base="${SMOKE_BASE_URL:-http://localhost:${API_PORT:-8080}}"
@@ -43,7 +44,13 @@ check() {
       and .matched == null and .sms_eligible == null and .email_eligible == null;
     def detail: keys_are([\"id\", \"brief\", \"status\", \"rule\", \"unsupported_criteria\", \"matched\",
       \"sms_eligible\", \"email_eligible\", \"content\", \"delivery\"])
-      and .id == \$id and .brief == \$brief and .delivery == null;
+      and .id == \$id and .brief == \$brief;
+    def not_approved: detail and .delivery == null;
+    def counts: keys_are([\"total\", \"queued\", \"sent\", \"failed\"]) and all(.[]; count)
+      and .total == .queued + .sent + .failed;
+    def approved: detail and audience and (.content | type == \"object\")
+      and (.delivery | keys_are([\"sms\", \"email\"]) and (.sms | counts) and (.email | counts))
+      and .delivery.sms.total == .sms_eligible and .delivery.email.total == .email_eligible;
     $2
   " "$work/body" >/dev/null || fail "$1: the answer does not match the contract"
   echo "smoke: $1 ok"
@@ -74,7 +81,7 @@ campaign="/api/campaigns/$id"
 valid='X-LLM-Mock-Scenario: valid'
 
 call 'get draft' 200 GET "$campaign"
-check 'get draft' 'detail and .status == "draft" and no_audience and .content == null'
+check 'get draft' 'not_approved and .status == "draft" and no_audience and .content == null'
 
 call 'content without an audience' 409 POST "$campaign/content" -H "$valid"
 check_error 'content without an audience' campaign_status_conflict
@@ -84,25 +91,46 @@ check 'segment' 'keys_are(["campaign_id", "status", "rule", "unsupported_criteri
   and .campaign_id == $id and .status == "audience_ready" and audience'
 
 call 'get audience_ready' 200 GET "$campaign"
-check 'get audience_ready' 'detail and .status == "audience_ready" and audience and .content == null'
+check 'get audience_ready' 'not_approved and .status == "audience_ready" and audience and .content == null'
 
 call 'invalid content' 422 POST "$campaign/content" -H 'X-LLM-Mock-Scenario: invented_link'
 check 'invalid content' 'keys_are(["error", "errors"]) and .error == "content_invalid" and (.errors | length > 0)
   and all(.errors[]; keys_are(["path", "code", "message"]) and all(.[]; text))'
 
 call 'get after invalid content' 200 GET "$campaign"
-check 'get after invalid content' 'detail and .status == "audience_ready" and audience and .content == null'
+check 'get after invalid content' 'not_approved and .status == "audience_ready" and audience and .content == null'
 
 call 'content' 200 POST "$campaign/content" -H "$valid"
 check 'content' 'keys_are(["campaign_id", "status", "sms", "email"])
   and .campaign_id == $id and .status == "content_ready" and (.sms | sms) and (.email | email)'
 
 call 'get content_ready' 200 GET "$campaign"
-check 'get content_ready' 'detail and .status == "content_ready" and audience
+check 'get content_ready' 'not_approved and .status == "content_ready" and audience
   and (.content | keys_are(["sms", "email"]) and (.sms | sms) and (.email | email))'
 
 call 'get unknown campaign' 404 GET /api/campaigns/0
 check_error 'get unknown campaign' campaign_not_found
 
-# The next session adds approve and delivery here (D5).
-echo "smoke: campaign $id went from create to content_ready"
+call 'approve' 202 POST "$campaign/approve"
+check 'approve' 'keys_are(["campaign_id", "status"]) and .campaign_id == $id and .status == "sending"'
+
+call 'second approve' 409 POST "$campaign/approve"
+check_error 'second approve' campaign_status_conflict
+
+call 'approve unknown campaign' 404 POST /api/campaigns/0/approve
+check_error 'approve unknown campaign' campaign_not_found
+
+tries=0
+while :; do
+  call 'get delivery' 200 GET "$campaign"
+  [ "$(jq -r .status "$work/body")" = sending ] || break
+  check 'get sending' 'approved'
+  tries=$((tries + 1))
+  [ "$tries" -lt 90 ] || fail 'the campaign is still sending'
+  sleep 2
+done
+check 'get completed' 'approved and .status == "completed"
+  and .delivery.sms.queued == 0 and .delivery.email.queued == 0
+  and .delivery.sms.sent + .delivery.email.sent > 0'
+
+echo "smoke: campaign $id went from create to completed: $(jq -c .delivery "$work/body")"

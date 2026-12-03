@@ -8,13 +8,12 @@ Kararların gerekçesi `DECISIONS.md`'de; bu dosya sistemin nasıl kurulduğunu 
 |---|---|
 | `postgres` | Uygulama verisi ve gönderim kuyruğu |
 | `postgres-test` | Testler için ayrı instance (tmpfs, ayrı port); `make verify` kaldırır |
-| `migrate` | Tek seferlik: migration'lar, DB boşsa deterministik seed. `api` ve `worker` bunu `service_completed_successfully` ile bekler |
-| `api` | REST API, `/metrics`, `/healthz`, `/readyz` |
-| `worker` | Kuyruk tüketici, kanal rate limiter'ı, retry. Tek replica. Kendi `/metrics` ve `/healthz` endpoint'leri |
-| `mock-provider` | `POST /sms`, `POST /email`. Env ile ayarlanan hata, gecikme ve 429 oranı. `Idempotency-Key` ile dedupe. `GET /received` ile aldıklarını döner |
+| `migrate` | Tek seferlik: migration'lar, DB boşsa deterministik seed. `api` bunu `service_completed_successfully` ile bekler |
+| `api` | REST API, `/healthz`, `/readyz` (`/metrics` D8'de). Aynı süreçte worker: kuyruk tüketici, kanal başına ticker, retry. Tek replica (DECISIONS #22) |
+| `mock-provider` | `POST /sms`, `POST /email`. Env ile ayarlanan hata oranı ve gecikme. `Idempotency-Key` ile dedupe. `GET /received` ile aldıklarını döner. Host'a port açmaz (DECISIONS #72) |
 | `web` | Vue build'i nginx ile servis edilir; `/api` proxy'lenir |
 
-- `api`, `worker`, `migrate` aynı Go binary'sinin subcommand'larıdır: `server api|worker|migrate|seed`. `mock-provider` ayrı binary.
+- `api` ve `migrate` aynı Go binary'sinin subcommand'larıdır: `server api|migrate|seed`. `mock-provider` ayrı binary, aynı imaj.
 - LLM bir servis değil, süreç içi bir interface: `claude` ve `mock` implementasyonları.
 
 ## Veri modeli
@@ -35,7 +34,6 @@ Kararların gerekçesi `DECISIONS.md`'de; bu dosya sistemin nasıl kurulduğunu 
 `id`, `brief`, `status`, `segment_rule` (jsonb), `unsupported_criteria` (jsonb), `matched_count`, `sms_eligible_count`, `email_eligible_count`, `created_at`, `updated_at`, `approved_at`.
 
 - `CHECK (status IN ('draft', 'audience_ready', 'content_ready', 'sending', 'completed', 'failed'))`
-- Şu an (`00004_campaign_contents.sql`) yalnız `draft`, `audience_ready` ve `content_ready` izinli; `approved_at` henüz yok. Sonraki dilimler kendi migration'ı ile genişletir.
 - `CHECK (brief ~ '\S')`: boş brief yazılamaz.
 
 ### `campaign_contents`
@@ -47,14 +45,15 @@ Her Claude çağrısı ve her repair denemesi: `campaign_id`, `kind` (`segment` 
 ### `messages`
 Onay anındaki snapshot, gönderim kuyruğu ve idempotency kaydı aynı tablodur.
 
-`id`, `campaign_id`, `channel`, `user_id`, `rendered_subject`, `rendered_body`, `status`, `attempts`, `next_attempt_at`, `locked_until`, `claim_id`, `last_error`, `provider_message_id`, `sent_at`.
+`id` (uuidv7, provider'a giden anahtar), `campaign_id`, `channel`, `user_id`, `recipient`, `rendered_subject`, `rendered_preheader`, `rendered_body`, `status`, `attempts`, `next_attempt_at`, `locked_until`, `claim_id`, `last_error`, `provider_message_id`, `sent_at`.
 
-- `UNIQUE (campaign_id, channel, user_id)`: idempotency anahtarı.
+- `UNIQUE (campaign_id, channel, user_id)`: alıcı ve kanal başına tek satır (DECISIONS #14).
 - `CHECK (channel IN ('sms', 'email'))`
 - `CHECK (status IN ('queued', 'sending', 'sent', 'failed'))`
 - `CHECK (channel <> 'sms' OR char_length(rendered_body) <= 160)`: `char_length` code point sayar, Go'daki rune sayımıyla aynı.
-- `CHECK (channel <> 'email' OR char_length(rendered_subject) <= 80)`
-- Partial index `(next_attempt_at) WHERE status = 'queued'`: claim sorgusu.
+- `CHECK (char_length(rendered_subject) <= 80)`; konu ve preheader yalnız email'de ve orada zorunlu.
+- `claim_id` ve `locked_until` yalnız `sending` satırda dolu.
+- Partial index `(channel, next_attempt_at) WHERE status = 'queued'`: claim sorgusu; `(locked_until) WHERE status = 'sending'`: lease recovery.
 - Index `(campaign_id, status)`: dashboard sayımı.
 
 ## Kampanya durum makinesi
@@ -66,7 +65,7 @@ draft ──segment──▶ audience_ready ──content──▶ content_ready
 - Yeniden üretim: segment `audience_ready`'de, content `content_ready`'de çağrılınca durum aynı kalır. Segment `content_ready`'de çağrılınca içerik silinir ve durum `audience_ready` olur.
 - Geçişler tek fonksiyondan: `UPDATE campaigns SET status = $to WHERE id = $1 AND status = $from`. Etkilenen satır 0 ise 409.
 - Ayrı bir `approved` durumu yok: onay transaction'ı snapshot'ı yazar ve doğrudan `sending`'e geçer.
-- Kampanyada `queued` ya da `sending` mesaj kalmayınca: en az bir mesaj `sent` ise `completed`, hiç yoksa `failed`. İptal ve içerik düzenleme yok (DECISIONS #17, #65).
+- Tek istisna bitiştir: `FinishDelivered`, aynı `WHERE status = 'sending'` koşuluyla tek UPDATE'te tüm biten kampanyaları geçirir (DECISIONS #71). Kampanyada `queued` ya da `sending` mesaj kalmayınca: en az bir mesaj `sent` ise `completed`, hiç yoksa `failed`. İptal ve içerik düzenleme yok (DECISIONS #17, #65).
 - LLM hatası durumu değiştirmez; hata `llm_calls`'a ve response'a yazılır.
 
 ## Bir brief'in gönderime kadar yolu
@@ -106,24 +105,26 @@ draft ──segment──▶ audience_ready ──content──▶ content_ready
    - 404 `campaign_not_found`, 500 `internal_error`.
 5. **Onay.** `POST /api/campaigns/:id/approve`, tek transaction:
    - Kampanya satırı kilitlenir (`FOR UPDATE`).
-   - Derlenmiş segment sorgusu kanal izni filtresiyle çalışır.
+   - İçerik ve kural yeniden doğrulanır; derlenmiş segment sorgusu kanal izni filtresiyle çalışır.
    - Mesaj her alıcı için render edilir ve kanal limitine göre kontrol edilir.
-   - Limit aşan alıcı varsa rollback ve `422 {overflow_count}`.
-   - Yoksa `messages` satırları `queued` olarak eklenir, kampanya `sending` olur.
+   - Kitle boşsa ya da limit aşan alıcı varsa rollback; durum `content_ready` kalır.
+   - Yoksa `messages` satırları `queued` olarak eklenir, kampanya `sending` olur (DECISIONS #68).
+   - Yanıtlar: 202 `{campaign_id, status}`, 404 `campaign_not_found`, 409 `campaign_status_conflict`, 422 `recipient_overflow` + `overflow_count`, 422 `audience_empty`, 500 `internal_error`.
 6. **Gönderim (worker).**
-   - Kanal başına batch claim: `FOR UPDATE SKIP LOCKED`, `status = 'sending'`, `locked_until = now() + lease`, yeni `claim_id`.
-   - Her mesaj kanal limiter'ından geçer (retry'lar dahil).
-   - Provider'a `Idempotency-Key: {campaign_id}:{channel}:{user_id}` ile gönderilir.
-   - Sonuç yalnız `claim_id` hâlâ bu tura aitse yazılır.
+   - Kanal başına batch claim, tek autocommit ifade: `FOR UPDATE SKIP LOCKED`, `status = 'sending'`, `locked_until = now() + lease`, yeni `claim_id`. Provider çağrılırken satır kilidi yoktur.
+   - Her mesaj kanalın ticker'ını bekler (retry'lar dahil).
+   - Provider'a `Idempotency-Key: {messages.id}` ile gönderilir.
+   - Sonuç yalnız `claim_id` hâlâ bu tura aitse yazılır; DB hatasında yazım yeniden denenir.
    - 2xx → `sent`.
    - 429 → kanal `Retry-After` kadar duraklatılır, mesaj deneme sayısı artmadan `queued`'a döner.
    - 5xx ya da timeout → deneme sayısı artar, backoff + jitter ile `next_attempt_at`.
    - Diğer 4xx ya da deneme sayısı dolarsa → `failed`.
-   - `locked_until`'ı geçmiş `sending` mesajlar yeniden claim edilir.
+   - `locked_until`'ı geçmiş `sending` mesajlar açılışta ve 5 saniyede bir `queued`'a döner.
+   - Kampanya bitişi her partiden sonra, 5 saniyede bir ve açılışta kontrol edilir (DECISIONS #71).
 7. **Takip.** Durum `sending` iken istemci `GET /api/campaigns/:id`'yi iki saniyede bir sorgular, `completed` ya da `failed` olunca durur. `delivery` sayıları `messages` üzerinde `GROUP BY channel, status` sorgusudur; `sending` mesaj `queued` sayılır, `total = queued + sent + failed`.
 
 ## Gönderim zamanlama kuralları
 
-- **Rate limiter:** kanal başına token bucket, `rate + burst ≤ 100`. Varsayılan rate 95/s, burst 5; böylece herhangi bir 1 saniyelik pencerede en fazla 100 mesaj çıkar. Limiter tüm kampanyalar için ortaktır.
+- **Hız sınırı:** kanal başına tek ticker, 95/s; herhangi bir 1 saniyelik pencerede en fazla 100 mesaj çıkar (DECISIONS #30). Tüm kampanyalar için ortaktır.
 - **Süreler:** `lease ≥ batch_size / rate + provider_timeout + pay`. Varsayılanlar: batch 50, provider timeout 5s, lease 30s. Provider timeout her zaman lease'ten kısadır; aksi halde lease dolan bir mesaj ilk istek sürerken ikinci kez claim edilip gönderilebilir.
 - **Garanti:** worker tarafı at-least-once'tır (timeout'ta provider'ın mesajı alıp almadığı bilinmez). "İki kez gitmez" garantisi provider'ın `Idempotency-Key` ile dedupe etmesiyle tamamlanır.

@@ -41,8 +41,8 @@ type campaignDetailResponse struct {
 	SMSEligible         *int64           `json:"sms_eligible"`
 	EmailEligible       *int64           `json:"email_eligible"`
 	Content             *content.Content `json:"content"`
-	// Delivery is null until the approve endpoint exists (D5).
-	Delivery *struct{} `json:"delivery"`
+	// Delivery is null before approval.
+	Delivery *campaign.Delivery `json:"delivery"`
 }
 
 // newCampaignGetHandler serves GET /api/campaigns/{id}.
@@ -72,6 +72,7 @@ func newCampaignGetHandler(pool *pgxpool.Pool, logger *slog.Logger) http.Handler
 			SMSEligible:         found.SMSEligible,
 			EmailEligible:       found.EmailEligible,
 			Content:             found.Content,
+			Delivery:            found.Delivery,
 		})
 	})
 }

@@ -1,4 +1,5 @@
-// Command server runs one of the backend processes: api, migrate or seed.
+// Command server runs one of the backend processes: api, which also delivers
+// the messages of approved campaigns, migrate or seed.
 package main
 
 import (
@@ -8,14 +9,17 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"smart-campaign-composer/backend/internal/contentgen"
+	"smart-campaign-composer/backend/internal/delivery"
 	"smart-campaign-composer/backend/internal/httpapi"
 	"smart-campaign-composer/backend/internal/llm"
 	"smart-campaign-composer/backend/internal/seed"
@@ -99,11 +103,28 @@ func runAPI(ctx context.Context, logger *slog.Logger, databaseURL string) error 
 	if err != nil {
 		return err
 	}
+	provider, err := loadProvider(os.Getenv)
+	if err != nil {
+		return err
+	}
 	pool, err := store.Open(ctx, databaseURL)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
+
+	worker, err := delivery.NewWorker(pool, provider, delivery.DefaultConfig(), logger)
+	if err != nil {
+		return err
+	}
+	workerContext, stopWorker := context.WithCancel(ctx)
+	var workers sync.WaitGroup
+	workers.Go(func() { worker.Run(workerContext) })
+	// Runs before pool.Close, on every way out.
+	defer func() {
+		stopWorker()
+		workers.Wait()
+	}()
 
 	address := os.Getenv("HTTP_ADDR")
 	if address == "" {
@@ -134,6 +155,15 @@ func runAPI(ctx context.Context, logger *slog.Logger, databaseURL string) error 
 	}
 	logger.Info("api stopped")
 	return nil
+}
+
+// loadProvider reads the base URL of the SMS and email provider.
+func loadProvider(getenv func(string) string) (*delivery.HTTPProvider, error) {
+	base, err := url.Parse(getenv("PROVIDER_URL"))
+	if err != nil || base.Host == "" || (base.Scheme != "http" && base.Scheme != "https") {
+		return nil, errors.New("PROVIDER_URL must be an http or https URL")
+	}
+	return delivery.NewHTTPProvider(base.String()), nil
 }
 
 func newAPIHandler(pool *pgxpool.Pool, config llmConfig, logger *slog.Logger) http.Handler {
