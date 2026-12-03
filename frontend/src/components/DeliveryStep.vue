@@ -256,4 +256,24 @@ td {
     padding-right: 12px;
   }
 }
+
+@media (max-width: 359px) {
+  .counts {
+    margin-inline: -16px;
+  }
+
+  th,
+  td {
+    padding-inline: 3px;
+  }
+
+  th:first-child {
+    padding-left: 8px;
+  }
+
+  td:last-child,
+  th:last-child:not(:first-child) {
+    padding-right: 8px;
+  }
+}
 </style>

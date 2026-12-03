@@ -1,9 +1,18 @@
+<script lang="ts">
+export type StepState = 'locked' | 'active' | 'done' | 'failed';
+
+export const STEP_STATE_TEXTS: Record<StepState, string> = {
+  locked: 'kilitli',
+  active: 'sırada',
+  done: 'tamam',
+  failed: 'başarısız',
+};
+</script>
+
 <script setup lang="ts">
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import InfoHint from './InfoHint.vue';
 import StatusIcon from './StatusIcon.vue';
-
-export type StepState = 'locked' | 'active' | 'done' | 'failed';
 
 const props = defineProps<{
   number: number;
@@ -17,14 +26,17 @@ const props = defineProps<{
 <template>
   <section
     class="step"
+    tabindex="-1"
     :class="`step--${props.state}`"
     :aria-labelledby="`step-${props.number}-title`"
     :aria-busy="props.isBusy"
   >
-    <Card class="step__card gap-5 py-6 text-base">
+    <Card class="step__card gap-5 overflow-visible py-6 text-base">
       <CardHeader class="step__header px-6">
         <StatusIcon :status="props.state" size="lg" :number="props.number" />
-        <h2 :id="`step-${props.number}-title`">{{ props.title }}</h2>
+        <h2 :id="`step-${props.number}-title`">
+          {{ props.title }}<span class="sr-only">, {{ STEP_STATE_TEXTS[props.state] }}</span>
+        </h2>
         <InfoHint
           v-if="props.state === 'locked'"
           :label="`${props.title} adımı neden kilitli?`"
@@ -39,6 +51,10 @@ const props = defineProps<{
 </template>
 
 <style scoped>
+.step {
+  border-radius: var(--brand-radius);
+}
+
 .step__card {
   box-shadow: var(--panel-shadow);
 }

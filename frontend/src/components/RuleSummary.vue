@@ -40,7 +40,7 @@ const formattedRule = computed(() => JSON.stringify(props.rule, null, 2));
         <AppIcon name="caret-right" class="caret" />
         JSON'u göster
       </summary>
-      <pre tabindex="0" aria-labelledby="rule-title">{{ formattedRule }}</pre>
+      <pre tabindex="0" role="region" aria-labelledby="rule-title">{{ formattedRule }}</pre>
     </details>
   </div>
 </template>

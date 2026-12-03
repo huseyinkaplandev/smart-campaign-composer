@@ -39,7 +39,8 @@
   --panel-duration: 180ms;
   --panel-enter-duration: 220ms;
   --panel-ease: cubic-bezier(0.2, 0, 0, 1);
-  --panel-header-height: 64px;
+  --panel-header-height: calc(64px + env(safe-area-inset-top));
+  --keyboard-inset: 0px;
   --panel-font: 'Albert Sans Variable', system-ui, sans-serif;
   --panel-font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
 
@@ -98,6 +99,11 @@
   html {
     scroll-padding-top: calc(var(--panel-header-height) + 24px);
     -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: rgb(38 26 40 / 10%);
+  }
+
+  html[data-keyboard-open] {
+    scroll-padding-bottom: calc(var(--keyboard-inset) + 80px);
   }
 
   body {
@@ -123,6 +129,13 @@
   button:not(:disabled),
   summary {
     cursor: pointer;
+  }
+
+  a,
+  button,
+  label,
+  summary,
+  textarea {
     touch-action: manipulation;
   }
 

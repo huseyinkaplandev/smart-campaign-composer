@@ -5,11 +5,16 @@ import AppIcon from './AppIcon.vue';
 import StepMenu from './StepMenu.vue';
 import type { StepMenuItem } from './StepMenu.vue';
 
-const props = defineProps<{ items: StepMenuItem[] }>();
+const props = defineProps<{ items: StepMenuItem[]; announcement: string }>();
 
 const dialog = useTemplateRef('dialog');
 
-function open() {
+// The dialog gives the focus back to the element that had it. Safari does not
+// focus a clicked button.
+function open(opener: EventTarget | null) {
+  if (opener instanceof HTMLElement) {
+    opener.focus();
+  }
   dialog.value?.showModal();
 }
 
@@ -17,23 +22,47 @@ function close() {
   dialog.value?.close();
 }
 
+// Without this, Tab goes on to the browser's own bars after the last link.
+function keepFocusInside(event: KeyboardEvent) {
+  const focusable = [
+    ...(dialog.value?.querySelectorAll<HTMLElement>('a[href], button, [tabindex="0"]') ?? []),
+  ];
+  const [from, to] = event.shiftKey
+    ? [focusable.at(0), focusable.at(-1)]
+    : [focusable.at(-1), focusable.at(0)];
+  if (document.activeElement === from) {
+    event.preventDefault();
+    to?.focus();
+  }
+}
+
 defineExpose({ open });
 </script>
 
 <template>
-  <dialog ref="dialog" class="drawer" aria-label="Adım menüsü" @click.self="close">
+  <dialog
+    ref="dialog"
+    class="drawer"
+    aria-label="Adım menüsü"
+    @click.self="close"
+    @keydown.tab="keepFocusInside"
+  >
     <div class="drawer__panel">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        class="drawer__close"
-        aria-label="Menüyü kapat"
-        @click="close"
-      >
-        <AppIcon name="x" size="md" />
-      </Button>
-      <StepMenu :items="props.items" @navigate="close" />
+      <StepMenu :items="props.items" @navigate="close">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          class="drawer__close"
+          aria-label="Menüyü kapat"
+          autofocus
+          @click="close"
+        >
+          <AppIcon name="x" size="md" />
+        </Button>
+      </StepMenu>
+      <!-- A modal dialog makes the live regions of the page silent. -->
+      <p class="sr-only" aria-live="polite">{{ props.announcement }}</p>
     </div>
   </dialog>
 </template>
@@ -42,7 +71,7 @@ defineExpose({ open });
 .drawer {
   position: fixed;
   inset: 0 auto 0 0;
-  width: min(304px, calc(100vw - 56px));
+  width: min(304px + env(safe-area-inset-left), 100vw - 56px);
   max-width: none;
   height: 100dvh;
   max-height: none;
@@ -74,19 +103,19 @@ defineExpose({ open });
 
 .drawer__panel {
   min-height: 100%;
-  padding-top: env(safe-area-inset-top);
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 .drawer__close {
-  position: absolute;
-  top: calc(16px + env(safe-area-inset-top));
-  right: 12px;
+  margin: -2px -16px -2px auto;
   color: var(--brand-canvas);
 }
 
-.drawer__close:hover {
-  background: rgb(239 235 228 / 12%);
-  color: var(--brand-canvas);
+@media (hover: hover) {
+  .drawer__close:hover {
+    background: rgb(239 235 228 / 12%);
+    color: var(--brand-canvas);
+  }
 }
 
 .drawer__close:focus-visible {

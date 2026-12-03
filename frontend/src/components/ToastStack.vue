@@ -26,13 +26,19 @@ const props = defineProps<{ toasts: readonly Toast[] }>();
 <style scoped>
 .toasts {
   position: fixed;
-  right: 24px;
-  bottom: calc(24px + env(safe-area-inset-bottom));
+  right: max(24px, env(safe-area-inset-right));
+  bottom: calc(24px + max(env(safe-area-inset-bottom), var(--keyboard-inset)));
   z-index: 40;
   display: grid;
   gap: 12px;
   width: min(360px, calc(100vw - 32px));
   pointer-events: none;
+}
+
+/* Above the submit button, which is above the keyboard. In landscape there is no
+   room for that, and the toast is beside the button. */
+html[data-keyboard-open] .toasts {
+  margin-bottom: clamp(0px, 100dvh - var(--keyboard-inset) - 160px, 68px);
 }
 
 .toast {
@@ -54,7 +60,6 @@ const props = defineProps<{ toasts: readonly Toast[] }>();
   background: var(--panel-danger);
   color: #fff;
 }
-
 
 .toast__title {
   font-weight: 600;
@@ -85,8 +90,8 @@ const props = defineProps<{ toasts: readonly Toast[] }>();
 
 @media (max-width: 639px) {
   .toasts {
-    right: 16px;
-    bottom: calc(16px + env(safe-area-inset-bottom));
+    right: max(16px, env(safe-area-inset-right));
+    bottom: calc(16px + max(env(safe-area-inset-bottom), var(--keyboard-inset)));
   }
 }
 </style>

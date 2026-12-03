@@ -5,7 +5,7 @@ import type { Failure, FailureResolution } from '../failure';
 import AppIcon from './AppIcon.vue';
 import StatusIcon from './StatusIcon.vue';
 
-const props = defineProps<{ failure: Failure; isBusy: boolean }>();
+const props = defineProps<{ id: string; failure: Failure; isBusy: boolean }>();
 const emit = defineEmits<{ resolve: [resolution: FailureResolution] }>();
 
 const RESOLUTION_LABELS: Record<Exclude<FailureResolution, 'none'>, string> = {
@@ -21,7 +21,7 @@ const actionLabel = computed(() =>
 </script>
 
 <template>
-  <div class="notice" :class="`notice--${props.failure.kind}`" role="alert">
+  <div :id="props.id" class="notice" :class="`notice--${props.failure.kind}`" role="alert">
     <p class="notice__title">
       <AppIcon v-if="props.failure.kind === 'criteria'" name="warning" size="md" />
       <StatusIcon v-else status="failed" />

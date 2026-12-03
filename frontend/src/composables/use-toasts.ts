@@ -27,7 +27,11 @@ export function useToasts() {
     timers.add(timer);
   }
 
+  function dismissLatest() {
+    toasts.value = toasts.value.slice(0, -1);
+  }
+
   onScopeDispose(() => timers.forEach(clearTimeout));
 
-  return { toasts: shallowReadonly(toasts), show };
+  return { toasts: shallowReadonly(toasts), show, dismissLatest };
 }

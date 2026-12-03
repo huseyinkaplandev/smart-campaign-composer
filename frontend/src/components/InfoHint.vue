@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useEventListener } from '@vueuse/core';
 import { onMounted, ref, useTemplateRef } from 'vue';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import AppIcon from './AppIcon.vue';
@@ -15,10 +16,50 @@ onMounted(() => {
 });
 
 // The trigger is not a <button>: the buttons are disabled during a request, and
-// an explanation must stay readable. Reka ignores touch, so a tap opens it here.
+// an explanation must stay readable.
 function open() {
   isOpen.value = true;
 }
+
+// Reka ignores touch: a tap opens the tooltip here, the next tap closes it.
+let isClosingTap = false;
+
+function startPress(event: PointerEvent) {
+  isClosingTap = event.pointerType === 'touch' && isOpen.value;
+}
+
+function finishPress() {
+  isOpen.value = !isClosingTap;
+  isClosingTap = false;
+}
+
+const openDocument = () => (isOpen.value ? document : null);
+
+// Before the other listeners, so one press of Escape closes the tooltip only,
+// not the drawer or a toast under it.
+useEventListener(
+  openDocument,
+  'keydown',
+  (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      isOpen.value = false;
+    }
+  },
+  { capture: true }
+);
+
+// iOS sends no click for a tap on plain text, which Reka waits for.
+useEventListener(
+  openDocument,
+  'pointerdown',
+  ({ target }: PointerEvent) => {
+    if (target instanceof Node && !anchor.value?.contains(target)) {
+      isOpen.value = false;
+    }
+  },
+  { capture: true }
+);
 </script>
 
 <template>
@@ -31,7 +72,8 @@ function open() {
             :class="{ 'trigger--on-dark': props.isOnDark }"
             role="button"
             tabindex="0"
-            @click="open"
+            @pointerdown="startPress"
+            @click="finishPress"
             @keydown.enter.prevent="open"
             @keydown.space.prevent="open"
           >
@@ -43,7 +85,7 @@ function open() {
           :to="portalTarget"
           :side-offset="4"
           :collision-padding="8"
-          class="enter"
+          class="enter max-w-[min(20rem,calc(100vw-1rem))]"
           :class="{ 'tooltip--on-dark': props.isOnDark }"
         >
           {{ props.text }}
@@ -75,20 +117,22 @@ function open() {
   touch-action: manipulation;
 }
 
-.trigger:hover {
-  color: var(--brand-ink);
-}
-
-.trigger:focus-visible {
-  outline-offset: -8px;
-}
-
 .trigger--on-dark {
   color: var(--panel-on-dark-muted);
 }
 
-.trigger--on-dark:hover {
-  color: var(--brand-canvas);
+@media (hover: hover) {
+  .trigger:hover {
+    color: var(--brand-ink);
+  }
+
+  .trigger--on-dark:hover {
+    color: var(--brand-canvas);
+  }
+}
+
+.trigger:focus-visible {
+  outline-offset: -8px;
 }
 
 .trigger--on-dark:focus-visible {

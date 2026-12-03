@@ -11,6 +11,7 @@ import {
 import AppIcon from './AppIcon.vue';
 import InfoHint from './InfoHint.vue';
 import StatusIcon from './StatusIcon.vue';
+import { STEP_STATE_TEXTS } from './StepSection.vue';
 import type { StepState } from './StepSection.vue';
 
 export interface StepMenuItem {
@@ -21,13 +22,6 @@ export interface StepMenuItem {
 
 const props = defineProps<{ items: StepMenuItem[] }>();
 const emit = defineEmits<{ navigate: [] }>();
-
-const STATE_LABELS: Record<StepState, string> = {
-  locked: 'kilitli',
-  active: 'sırada',
-  done: 'tamam',
-  failed: 'başarısız',
-};
 
 // Past the last step when no step is active: the whole flow is over.
 const currentStep = computed(() => {
@@ -45,6 +39,7 @@ const currentStep = computed(() => {
         label="Nasıl çalışır?"
         text="Claude önerir, kurallar denetler, siz onaylarsınız."
       />
+      <slot />
     </div>
     <Stepper
       as="ol"
@@ -72,7 +67,7 @@ const currentStep = computed(() => {
           <span class="rail__text">
             <StepperTitle as="span" class="rail__title">{{ item.title }}</StepperTitle>
             <StepperDescription as="span" class="rail__state">
-              {{ STATE_LABELS[item.state] }}
+              {{ STEP_STATE_TEXTS[item.state] }}
             </StepperDescription>
           </span>
         </a>
@@ -132,8 +127,10 @@ const currentStep = computed(() => {
   transition: background-color var(--panel-duration) var(--panel-ease);
 }
 
-.rail__link:hover {
-  background: rgb(239 235 228 / 6%);
+@media (hover: hover) {
+  .rail__link:hover {
+    background: rgb(239 235 228 / 6%);
+  }
 }
 
 .rail__link:focus-visible {

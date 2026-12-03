@@ -11,6 +11,7 @@ const props = defineProps<{
   isEditing: boolean;
   canEdit: boolean;
   isBusy: boolean;
+  errorId: string | null;
 }>();
 
 const emit = defineEmits<{ submit: []; edit: []; cancel: [] }>();
@@ -25,14 +26,17 @@ const isOverLimit = computed(() => characterCount.value > BRIEF_MAX_CHARACTERS);
     <textarea
       id="brief"
       v-model="brief"
+      name="brief"
+      autocomplete="off"
       rows="7"
-      aria-describedby="brief-count"
-      :aria-invalid="isOverLimit"
+      :aria-describedby="props.errorId === null ? 'brief-count' : `${props.errorId} brief-count`"
+      :aria-invalid="isOverLimit || props.errorId !== null"
       :disabled="props.isBusy"
       placeholder="Örnek: İstanbul ve Ankara'da, son 30 günde sepetine ürün ekleyip satın almayanlara ücretsiz kargo duyurusu"
     />
     <p id="brief-count" class="count hint" :class="{ 'count--over': isOverLimit }">
       {{ characterCount }} / {{ BRIEF_MAX_CHARACTERS }} karakter
+      <span aria-live="polite">{{ isOverLimit ? '(sınır aşıldı)' : '' }}</span>
     </p>
     <p v-if="props.submittedBrief !== null" class="hint">
       Değişen brief yeni bir kampanya olarak açılır; önerilen kitle ve içerik yeniden üretilir.
@@ -66,8 +70,30 @@ const isOverLimit = computed(() => characterCount.value > BRIEF_MAX_CHARACTERS);
 
 <style scoped>
 .form {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
+}
+
+/* The keyboard would cover the submit button. */
+html[data-keyboard-open] .form .actions {
+  position: sticky;
+  bottom: var(--keyboard-inset);
+  z-index: 1;
+  padding-block: 12px;
+  background: var(--card);
+}
+
+/* A toast is as wide as the screen here: the button is always under it. */
+@media (max-width: 1023px) {
+  html[data-keyboard-open] .form .actions {
+    position: fixed;
+    right: 0;
+    left: 0;
+    z-index: 30;
+    padding-inline: var(--panel-gutter);
+    border-top: 1px solid var(--brand-line);
+  }
 }
 
 label {

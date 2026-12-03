@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useMediaQuery } from '@vueuse/core';
-import { computed, ref, useTemplateRef, watch } from 'vue';
+import { useEventListener, useMediaQuery } from '@vueuse/core';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import type { ApiMode } from './api';
 import type { CampaignApi, CampaignStatus } from './api/contract';
@@ -20,6 +20,8 @@ import type { StepState } from './components/StepSection.vue';
 import ToastStack from './components/ToastStack.vue';
 import { useCampaign } from './composables/use-campaign';
 import type { CampaignAction } from './composables/use-campaign';
+import { useFocusGuard } from './composables/use-focus-guard';
+import { useKeyboardInset } from './composables/use-keyboard-inset';
 import { useToasts } from './composables/use-toasts';
 import type { FailureResolution } from './failure';
 
@@ -137,7 +139,7 @@ watch(
   }
 );
 
-const { toasts, show: showToast } = useToasts();
+const { toasts, show: showToast, dismissLatest: dismissToast } = useToasts();
 
 watch(pendingAction, (current, previous) => {
   if (current !== null || previous === null || failure.value !== null || campaign.value === null) {
@@ -190,6 +192,75 @@ const menuItems = computed(() =>
 
 const doneSteps = computed(() => menuItems.value.filter((item) => item.state === 'done').length);
 
+// One region announces the progress and the step that is next.
+const announcement = computed(() => {
+  if (pendingAction.value !== null) {
+    return progressText.value;
+  }
+  const active = menuItems.value.find((item) => item.state === 'active');
+  return failure.value !== null || active === undefined ? '' : `Sıradaki adım: ${active.title}`;
+});
+
+const drawerAnnouncement = computed(() =>
+  settledFailure.value === null
+    ? announcement.value
+    : `${settledFailure.value.title}. ${settledFailure.value.message}`
+);
+
+const panel = useTemplateRef('panel');
+useFocusGuard(panel);
+useKeyboardInset();
+
+async function focusIn(step: StepName, selector = '') {
+  await nextTick();
+  panel.value?.querySelector<HTMLElement>(`#step-${step} ${selector}`.trim())?.focus();
+}
+
+// The focus waits on a step while its request runs, and follows the flow only
+// from there: it is never taken from a control.
+function followFlow(from: StepName, to: StepName, selector?: string) {
+  if (document.activeElement?.id === `step-${from}`) {
+    void focusIn(to, selector);
+  }
+}
+
+watch(
+  progressStep,
+  (current) => {
+    if (current === 'audience') {
+      followFlow('brief', 'audience');
+    }
+  },
+  { flush: 'post' }
+);
+
+watch(
+  settledFailure,
+  (current) => {
+    if (current?.action === 'create') {
+      followFlow('brief', 'brief', 'textarea');
+    }
+  },
+  { flush: 'post' }
+);
+
+watch(
+  () => campaign.value?.status,
+  (current) => {
+    if (current === 'sending') {
+      followFlow('approval', 'delivery');
+    }
+  },
+  { flush: 'post' }
+);
+
+useEventListener(window, 'keydown', (event) => {
+  const isTaken = event.defaultPrevented || document.querySelector('dialog[open]') !== null;
+  if (event.key === 'Escape' && !isTaken) {
+    dismissToast();
+  }
+});
+
 function submitBrief() {
   return actions.submitBrief(draftBrief.value);
 }
@@ -197,11 +268,18 @@ function submitBrief() {
 function editBrief() {
   draftBrief.value = campaign.value?.brief ?? draftBrief.value;
   isEditingBrief.value = true;
+  void focusIn('brief', 'textarea');
+}
+
+function cancelEditing() {
+  isEditingBrief.value = false;
+  void focusIn('brief', 'button');
 }
 
 function startNewCampaign(brief: string) {
   actions.reset();
   draftBrief.value = brief;
+  void focusIn('brief', 'textarea');
 }
 
 function retry() {
@@ -232,13 +310,13 @@ function resolveFailure(resolution: FailureResolution) {
 </script>
 
 <template>
-  <div class="panel">
+  <div ref="panel" class="panel">
     <a class="skip" href="#steps">Adımlara geç</a>
 
     <nav v-if="!isCompact" class="sidebar" aria-label="Adım menüsü">
       <StepMenu :items="menuItems" />
     </nav>
-    <StepDrawer v-else ref="drawer" :items="menuItems" />
+    <StepDrawer v-else ref="drawer" :items="menuItems" :announcement="drawerAnnouncement" />
 
     <header class="topbar">
       <Button
@@ -248,7 +326,7 @@ function resolveFailure(resolution: FailureResolution) {
         size="icon"
         aria-label="Adımları göster"
         aria-haspopup="dialog"
-        @click="drawer?.open()"
+        @click="drawer?.open($event.currentTarget)"
       >
         <AppIcon name="list" size="md" />
       </Button>
@@ -264,7 +342,7 @@ function resolveFailure(resolution: FailureResolution) {
     </header>
 
     <div class="content">
-      <main id="steps" class="steps">
+      <main id="steps" class="steps" tabindex="-1">
         <StepSection
           v-for="(step, index) in STEPS"
           :key="step.name"
@@ -285,7 +363,8 @@ function resolveFailure(resolution: FailureResolution) {
             :is-busy="isBusy"
             @submit="submitBrief"
             @edit="editBrief"
-            @cancel="isEditingBrief = false"
+            :error-id="shownFailure?.step === 'brief' ? 'brief-error' : null"
+            @cancel="cancelEditing"
           />
           <template v-else-if="shownCampaign !== null">
             <AudienceStep
@@ -323,6 +402,7 @@ function resolveFailure(resolution: FailureResolution) {
           </p>
           <ErrorNotice
             v-if="shownFailure !== null && shownFailure.step === step.name"
+            :id="`${step.name}-error`"
             :failure="shownFailure.current"
             :is-busy="isBusy"
             @resolve="resolveFailure"
@@ -338,12 +418,19 @@ function resolveFailure(resolution: FailureResolution) {
     </div>
 
     <ToastStack :toasts="toasts" />
-    <p class="sr-only" aria-live="polite">{{ progressText }}</p>
+    <p class="sr-only" aria-live="polite">{{ announcement }}</p>
   </div>
 </template>
 
 <style scoped>
 .panel {
+  --panel-space: 32px;
+  --panel-gutter: max(
+    var(--panel-space),
+    env(safe-area-inset-left),
+    env(safe-area-inset-right)
+  );
+
   display: grid;
   grid-template-rows: auto 1fr;
   grid-template-columns: 264px minmax(0, 1fr);
@@ -352,15 +439,15 @@ function resolveFailure(resolution: FailureResolution) {
 
 .skip {
   position: fixed;
-  top: 8px;
-  left: 8px;
+  top: calc(8px + env(safe-area-inset-top));
+  left: calc(8px + env(safe-area-inset-left));
   z-index: 30;
-  padding: 10px 20px;
+  padding: 12px 20px;
   border-radius: 999px;
   background: var(--brand-ink);
   color: var(--brand-canvas);
   font-weight: 600;
-  transform: translateY(-200%);
+  transform: translateY(calc(-200% - env(safe-area-inset-top)));
 }
 
 .skip:focus-visible {
@@ -388,7 +475,7 @@ function resolveFailure(resolution: FailureResolution) {
   gap: 12px;
   align-items: center;
   min-height: var(--panel-header-height);
-  padding: 8px 32px;
+  padding: calc(8px + env(safe-area-inset-top)) var(--panel-gutter) 8px;
   border-bottom: 1px solid var(--brand-line);
   background: var(--brand-surface);
 }
@@ -419,13 +506,17 @@ h1 {
   align-items: start;
   width: 100%;
   max-width: 1240px;
-  padding: 32px 32px 64px;
+  padding: 32px var(--panel-gutter) calc(64px + env(safe-area-inset-bottom));
 }
 
 .steps {
   display: grid;
   gap: 16px;
   min-width: 0;
+}
+
+.steps:focus-visible {
+  outline-offset: 8px;
 }
 
 .content > :last-child {
@@ -456,6 +547,8 @@ h1 {
 
 @media (max-width: 1023px) {
   .panel {
+    --panel-space: 24px;
+
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -469,17 +562,17 @@ h1 {
   }
 
   .topbar {
-    padding: 8px 24px 8px 12px;
+    padding-left: max(12px, env(safe-area-inset-left));
   }
 
   .content {
-    padding: 24px 24px 64px;
+    padding-top: 24px;
   }
 }
 
 @media (max-width: 639px) {
-  .topbar {
-    padding-right: 16px;
+  .panel {
+    --panel-space: 16px;
   }
 
   h1 {
@@ -487,7 +580,8 @@ h1 {
   }
 
   .content {
-    padding: 16px 16px 48px;
+    padding-top: 16px;
+    padding-bottom: calc(48px + env(safe-area-inset-bottom));
   }
 }
 </style>
