@@ -123,6 +123,7 @@ Panelin görünüşü Insider One'ın herkese açık sitesinden okunan değerler
   - Aynı telefon iki kullanıcı kaydında olabilir (`phone` tekil değildir) ve o numaraya iki SMS gider.
   - Gelecek tarihli olaylar "son N gün" penceresine girer; pencerenin yalnız alt sınırı vardır.
   - `Retry-After` altmış saniyede kesilir; provider daha uzun beklemesini istese de kanal bir dakika sonra yeniden dener.
+- Her kampanya hem SMS hem e-posta olarak gönderilir; brief'te yalnız SMS yazsa bile kanal seçimi yapılmaz.
 - E-posta düz metin gider; #13'teki HTML template kurulmadı.
 - `api` yeniden yaratılıp adresi değişirse `web` yeniden başlatılana kadar 502 döner.
 
