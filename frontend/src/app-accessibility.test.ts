@@ -136,7 +136,7 @@ describe('Escape', () => {
 
 describe('sample data chip', () => {
   const TEXT =
-    'Bu modda brief okunmaz, hep aynı örnek kural ve içerik gelir. Gerçek üretim için anahtar gerekir.';
+    'Bu modda brief okunmaz, hep aynı örnek kural gelir, içerik birkaç hazır metin arasında döner. Gerçek üretim için anahtar gerekir.';
 
   it('describes itself to a screen reader while it has the focus', async () => {
     wrapper.unmount();

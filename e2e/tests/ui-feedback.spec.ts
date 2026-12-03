@@ -50,7 +50,7 @@ test('mock mode: a sample data chip, visible progress and new texts', async ({ p
     await expect(explanation).toBeHidden();
     await chip.focus();
     await expect(chip).toHaveAccessibleDescription(
-      'Bu modda brief okunmaz, hep aynı örnek kural ve içerik gelir. Gerçek üretim için anahtar gerekir.'
+      'Bu modda brief okunmaz, hep aynı örnek kural gelir, içerik birkaç hazır metin arasında döner. Gerçek üretim için anahtar gerekir.'
     );
     await chip.press('Escape');
     await expect(explanation).toBeHidden();

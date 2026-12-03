@@ -50,7 +50,7 @@ const currentStep = computed(() => {
           class="mock-chip"
           is-on-dark
           label="Örnek veri"
-          text="Bu modda brief okunmaz, hep aynı örnek kural ve içerik gelir. Gerçek üretim için anahtar gerekir."
+          text="Bu modda brief okunmaz, hep aynı örnek kural gelir, içerik birkaç hazır metin arasında döner. Gerçek üretim için anahtar gerekir."
         >
           <Badge variant="secondary" class="mock-chip__badge" aria-hidden="true">Örnek veri</Badge>
         </InfoHint>
