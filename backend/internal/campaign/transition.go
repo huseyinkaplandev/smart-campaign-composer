@@ -10,7 +10,17 @@ import (
 // CanGenerateSegment reports whether a segment may be generated in status.
 func CanGenerateSegment(status Status) bool {
 	switch status {
-	case StatusDraft, StatusAudienceReady:
+	case StatusDraft, StatusAudienceReady, StatusContentReady:
+		return true
+	default:
+		return false
+	}
+}
+
+// CanGenerateContent reports whether content may be generated in status.
+func CanGenerateContent(status Status) bool {
+	switch status {
+	case StatusAudienceReady, StatusContentReady:
 		return true
 	default:
 		return false

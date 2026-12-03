@@ -18,7 +18,7 @@ Her parça kendi başına `make verify` yeşil biter ve tek commit ile kapanır.
 
 Kapsam dışı:
 
-- eval: yapılmadı, yerine smoke script gelecek (DECISIONS #29). Gerçek key ile yalnız Parça 2'deki çağrılar yapıldı.
+- eval: yapılmadı, yerine `make smoke` var (DECISIONS #29, #67). Gerçek key ile yalnız Parça 2'deki çağrılar yapıldı.
 - içerik (D4)
 - frontend ekranı
 
@@ -490,7 +490,7 @@ Eval yapılmadı (kullanıcı kararı), bu yüzden prompt burada değişti: `Pro
 - `DECISIONS.md`: model, thinking ve effort seçimi; fallback kapalı; SDK retry ayarı.
 - `DECISIONS.md`: raw_output DB'de tutulur, log'a yazılmaz.
 - `docs/architecture.md`: `llm_calls` yeni kolonlar, repair akışı, 504.
-- `docs/plan.md`: D3 → kalan işler notuyla: frontend. Eval yapılmadı, yerine smoke script gelecek.
+- `docs/plan.md`: D3 → kalan işler notuyla: frontend. Eval yapılmadı, yerine `make smoke` var.
 
 **Reviewer**
 - Stop hook yeşil olunca, commit'ten önce reviewer agent çalıştırılır. Prompt'a şunlar girer:

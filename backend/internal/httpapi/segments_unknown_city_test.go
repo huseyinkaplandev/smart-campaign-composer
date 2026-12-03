@@ -27,7 +27,7 @@ func TestSegmentCountUnknownCityMatchesNobody(t *testing.T) {
 	if _, err := seed.Run(context.Background(), database.Pool, time.Now()); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	router := NewRouter(Dependencies{Pool: database.Pool, Segmenter: &fakeSegmenter{}})
+	router := NewRouter(Dependencies{Pool: database.Pool, Segmenter: &fakeSegmenter{}, Composer: &fakeComposer{}})
 
 	tests := []struct {
 		name string
@@ -56,7 +56,7 @@ func TestSegmentCountUnknownCityBesideSeededCityChangesNothing(t *testing.T) {
 	if _, err := seed.Run(context.Background(), database.Pool, time.Now()); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	router := NewRouter(Dependencies{Pool: database.Pool, Segmenter: &fakeSegmenter{}})
+	router := NewRouter(Dependencies{Pool: database.Pool, Segmenter: &fakeSegmenter{}, Composer: &fakeComposer{}})
 
 	seededOnly := countForRule(t, router,
 		`{"all": [{"attribute": "city", "op": "in", "values": ["İstanbul"]}]}`)

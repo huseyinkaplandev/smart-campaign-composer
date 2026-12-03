@@ -168,13 +168,13 @@ func TestCreateCampaignRejectsBadBriefs(t *testing.T) {
 	}
 }
 
-func TestCreateCampaignBodyLimitIsEightKiB(t *testing.T) {
+func TestCreateCampaignBodyLimitIsSixtyFourKiB(t *testing.T) {
 	database := storetest.NewDB(t)
 	router := newTestRouter(database.Pool, &fakeSegmenter{}, llm.ModeMock, nil)
-	const limit = 8192
+	const limit = 65536
 	base := `{"brief":"merhaba"}`
 
-	t.Run("exactly 8192 bytes is accepted", func(t *testing.T) {
+	t.Run("exactly 65536 bytes is accepted", func(t *testing.T) {
 		body := base + strings.Repeat(" ", limit-len(base))
 		if len(body) != limit {
 			t.Fatalf("test body has %d bytes, want %d", len(body), limit)
@@ -185,21 +185,29 @@ func TestCreateCampaignBodyLimitIsEightKiB(t *testing.T) {
 		}
 	})
 
-	t.Run("8193 bytes is rejected", func(t *testing.T) {
+	t.Run("65537 bytes is rejected", func(t *testing.T) {
 		before := countCampaigns(t, database.Pool)
 		body := base + strings.Repeat(" ", limit+1-len(base))
 		if len(body) != limit+1 {
 			t.Fatalf("test body has %d bytes, want %d", len(body), limit+1)
 		}
-		requireError(t, postCampaign(router, body), http.StatusRequestEntityTooLarge, "body_too_large")
+		requireError(t, postCampaign(router, body), http.StatusBadRequest, "invalid_body")
 		if got := countCampaigns(t, database.Pool); got != before {
 			t.Fatalf("campaigns = %d, want %d", got, before)
 		}
 	})
 
-	t.Run("a huge brief is a size error, not a length error", func(t *testing.T) {
-		body := jsonBody(t, strings.Repeat("a", 3*limit))
-		requireError(t, postCampaign(router, body), http.StatusRequestEntityTooLarge, "body_too_large")
+	t.Run("a brief far over 2000 characters is a length error", func(t *testing.T) {
+		for _, brief := range []string{strings.Repeat("a", 24576), strings.Repeat("ş", 2001), strings.Repeat(`"`, 2001)} {
+			requireError(t, postCampaign(router, jsonBody(t, brief)), http.StatusUnprocessableEntity, "brief_too_long")
+		}
+	})
+
+	t.Run("a brief of 2000 escaped characters is accepted", func(t *testing.T) {
+		escaped := strings.Repeat(string(rune('\\'))+"u015f", 2000)
+		if recorder := postCampaign(router, `{"brief":"`+escaped+`"}`); recorder.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201; body %s", recorder.Code, recorder.Body.String())
+		}
 	})
 }
 

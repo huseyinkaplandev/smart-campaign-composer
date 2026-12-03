@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"smart-campaign-composer/backend/internal/contentgen"
 	"smart-campaign-composer/backend/internal/httpapi"
 	"smart-campaign-composer/backend/internal/llm"
 	"smart-campaign-composer/backend/internal/seed"
@@ -144,6 +145,7 @@ func newHandler(pool *pgxpool.Pool, config llmConfig, client llm.Client, logger 
 		ReadinessChecks: []httpapi.Check{{Name: "db", Run: pool.Ping}},
 		Pool:            pool,
 		Segmenter:       segmentgen.New(pool, client, config.segmentConfig(), logger),
+		Composer:        contentgen.New(pool, client, config.contentConfig(), logger),
 		LLMMode:         config.Mode,
 		Logger:          logger,
 	})

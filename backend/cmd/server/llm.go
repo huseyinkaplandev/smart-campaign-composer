@@ -8,15 +8,18 @@ import (
 	"strings"
 	"time"
 
+	"smart-campaign-composer/backend/internal/contentgen"
 	"smart-campaign-composer/backend/internal/llm"
 	"smart-campaign-composer/backend/internal/llm/claude"
 	"smart-campaign-composer/backend/internal/llm/mock"
 	"smart-campaign-composer/backend/internal/segmentgen"
 )
 
-// All attempts of both calls must fit in segmentgen.Budget (DECISIONS #58).
+// All attempts of both calls must fit in segmentgen.Budget, which
+// contentgen.Budget equals (DECISIONS #58).
 const (
 	defaultSegmentModel       = "claude-haiku-5-5"
+	defaultContentModel       = "claude-haiku-5-5"
 	defaultRepairModel        = "claude-sonnet-5-5"
 	defaultMaxTokens    int64 = 4096
 	defaultTimeout            = 12 * time.Second
@@ -29,6 +32,7 @@ type llmConfig struct {
 	MockScenario mock.Scenario
 	APIKey       claude.APIKey
 	SegmentModel string
+	ContentModel string
 	RepairModel  string
 	MaxTokens    int64
 	Timeout      time.Duration
@@ -41,6 +45,10 @@ func (c llmConfig) claudeConfig() claude.Config {
 
 func (c llmConfig) segmentConfig() segmentgen.Config {
 	return segmentgen.Config{Model: c.SegmentModel, RepairModel: c.RepairModel, MaxTokens: c.MaxTokens}
+}
+
+func (c llmConfig) contentConfig() contentgen.Config {
+	return contentgen.Config{Model: c.ContentModel, RepairModel: c.RepairModel, MaxTokens: c.MaxTokens}
 }
 
 func newLLMClient(config llmConfig, logger *slog.Logger) llm.Client {
@@ -56,6 +64,7 @@ func loadLLMConfig(getenv func(string) string) (llmConfig, error) {
 		Mode:         llm.ModeMock,
 		MockScenario: mock.ScenarioValid,
 		SegmentModel: defaultSegmentModel,
+		ContentModel: defaultContentModel,
 		RepairModel:  defaultRepairModel,
 		MaxTokens:    defaultMaxTokens,
 		Timeout:      defaultTimeout,
@@ -83,6 +92,9 @@ func loadLLMConfig(getenv func(string) string) (llmConfig, error) {
 	}
 	if model := getenv("LLM_SEGMENT_MODEL"); model != "" {
 		config.SegmentModel = model
+	}
+	if model := getenv("LLM_CONTENT_MODEL"); model != "" {
+		config.ContentModel = model
 	}
 	if model := getenv("LLM_REPAIR_MODEL"); model != "" {
 		config.RepairModel = model

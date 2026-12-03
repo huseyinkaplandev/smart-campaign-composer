@@ -70,6 +70,7 @@ func TestReadinessWithDatabase(t *testing.T) {
 		ReadinessChecks: []Check{{Name: "db", Run: database.Pool.Ping}},
 		Pool:            database.Pool,
 		Segmenter:       &fakeSegmenter{},
+		Composer:        &fakeComposer{},
 	})
 
 	recorder := httptest.NewRecorder()
@@ -89,7 +90,7 @@ func TestReadinessWithDatabase(t *testing.T) {
 func TestHealth(t *testing.T) {
 	database := storetest.NewDB(t)
 	recorder := httptest.NewRecorder()
-	NewRouter(Dependencies{Pool: database.Pool, Segmenter: &fakeSegmenter{}}).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	NewRouter(Dependencies{Pool: database.Pool, Segmenter: &fakeSegmenter{}, Composer: &fakeComposer{}}).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", recorder.Code)
 	}

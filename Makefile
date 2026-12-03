@@ -2,7 +2,7 @@ TEST_DB_PORT ?= 5433
 TEST_DATABASE_URL ?= postgres://test:test@localhost:$(TEST_DB_PORT)/test?sslmode=disable
 COMPOSE_TEST = docker compose --profile test
 
-.PHONY: up test verify verify-steps test-db
+.PHONY: up test smoke verify verify-steps test-db
 
 VERIFY_LOCK = .verify.lock
 
@@ -13,6 +13,12 @@ up:
 test: test-db
 	$(COMPOSE_TEST) run --rm --build backend-test
 	$(COMPOSE_TEST) run --rm --build frontend-test
+
+# Starts the api in mock mode, whatever .env says, and walks one campaign
+# through it. Needs Docker, curl and jq. Leaves the api running in mock mode.
+smoke:
+	LLM_MODE=mock LLM_MOCK_SCENARIO=valid docker compose up -d --build api
+	scripts/smoke.sh
 
 # Uses the local Go and Node toolchains. mkdir is atomic, so a second verify
 # waits here instead of sharing node_modules and the test database. The holder

@@ -29,8 +29,18 @@ var (
 	ErrUnavailable = errors.New("llm: unavailable")
 )
 
+// Purpose says what a request is for. Only the mock reads it, to pick an
+// answer; a provider never sees it.
+type Purpose string
+
+const (
+	PurposeSegment Purpose = ""
+	PurposeContent Purpose = "content"
+)
+
 // Request is one non-streaming completion with a structured output schema.
 type Request struct {
+	Purpose         Purpose
 	Model           string
 	System          string
 	User            string

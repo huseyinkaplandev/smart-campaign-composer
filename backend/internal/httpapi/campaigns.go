@@ -24,9 +24,11 @@ import (
 )
 
 const (
-	maxCampaignBodyBytes = 8 * 1024
+	// A brief over maxBriefRunes must still be read to be answered with
+	// brief_too_long, escaped or not.
+	maxCampaignBodyBytes = 64 * 1024
 	maxBriefRunes        = 2000
-	segmentTimeout       = 60 * time.Second
+	generationTimeout    = 60 * time.Second
 
 	mockScenarioHeader = "X-LLM-Mock-Scenario"
 )
@@ -74,11 +76,6 @@ func newCampaignCreateHandler(pool *pgxpool.Pool, logger *slog.Logger) http.Hand
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		body, err := io.ReadAll(http.MaxBytesReader(writer, request.Body, maxCampaignBodyBytes))
 		if err != nil {
-			var tooLarge *http.MaxBytesError
-			if errors.As(err, &tooLarge) {
-				writeError(writer, http.StatusRequestEntityTooLarge, "body_too_large")
-				return
-			}
 			writeError(writer, http.StatusBadRequest, "invalid_body")
 			return
 		}
@@ -94,7 +91,7 @@ func newCampaignCreateHandler(pool *pgxpool.Pool, logger *slog.Logger) http.Hand
 
 		created, err := campaign.Create(request.Context(), pool, brief)
 		if err != nil {
-			writeFailure(writer, logger, "campaign create failed", 0, err)
+			writeInternalError(writer, logger, "campaign create failed", 0, err)
 			return
 		}
 		writeJSON(writer, http.StatusCreated, campaignResponse{ID: created.ID, Status: created.Status})
@@ -140,25 +137,40 @@ func briefProblem(brief string) string {
 	return ""
 }
 
+// withMockScenario reads the scenario header, in mock mode only. It returns
+// false for an unknown scenario.
+func withMockScenario(ctx context.Context, request *http.Request, mode llm.Mode) (context.Context, bool) {
+	name := request.Header.Get(mockScenarioHeader)
+	if name == "" || mode != llm.ModeMock {
+		return ctx, true
+	}
+	scenario, err := mock.ParseScenario(name)
+	if err != nil {
+		return ctx, false
+	}
+	return mock.WithScenario(ctx, scenario), true
+}
+
+func campaignID(request *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(request.PathValue("id"), 10, 64)
+	return id, err == nil && id > 0
+}
+
 // newCampaignSegmentHandler serves POST /api/campaigns/{id}/segment. A failure
 // leaves the campaign's status and previous segment unchanged.
 func newCampaignSegmentHandler(dependencies Dependencies) http.Handler {
 	pool, logger := dependencies.Pool, dependencies.Logger
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		ctx, cancel := context.WithTimeout(request.Context(), segmentTimeout)
+		ctx, cancel := context.WithTimeout(request.Context(), generationTimeout)
 		defer cancel()
 
-		if name := request.Header.Get(mockScenarioHeader); name != "" && dependencies.LLMMode == llm.ModeMock {
-			scenario, err := mock.ParseScenario(name)
-			if err != nil {
-				writeError(writer, http.StatusBadRequest, "unknown_mock_scenario")
-				return
-			}
-			ctx = mock.WithScenario(ctx, scenario)
+		ctx, ok := withMockScenario(ctx, request, dependencies.LLMMode)
+		if !ok {
+			writeError(writer, http.StatusBadRequest, "unknown_mock_scenario")
+			return
 		}
-
-		id, err := strconv.ParseInt(request.PathValue("id"), 10, 64)
-		if err != nil || id <= 0 {
+		id, ok := campaignID(request)
+		if !ok {
 			writeError(writer, http.StatusNotFound, "campaign_not_found")
 			return
 		}
@@ -231,15 +243,25 @@ func writeSegmentError(writer http.ResponseWriter, logger *slog.Logger, id int64
 	}
 }
 
-// writeFailure answers 504 or 500. The error text goes to the log only; it
-// never holds the brief or the model's answer, because segmentgen drops the
-// client's text and the database binds both as parameters. id 0 means there is
-// no campaign yet.
+// writeFailure answers 504 or 500, for the generation endpoints.
 func writeFailure(writer http.ResponseWriter, logger *slog.Logger, message string, id int64, err error) {
-	status, code := http.StatusInternalServerError, "internal_error"
 	if isTimeout(err) {
-		status, code = http.StatusGatewayTimeout, "timeout"
+		writeLogged(writer, logger, http.StatusGatewayTimeout, "timeout", message, id, err)
+		return
 	}
+	writeInternalError(writer, logger, message, id, err)
+}
+
+// writeInternalError answers 500, timeouts included: the API contract has 504
+// only on the generation endpoints.
+func writeInternalError(writer http.ResponseWriter, logger *slog.Logger, message string, id int64, err error) {
+	writeLogged(writer, logger, http.StatusInternalServerError, "internal_error", message, id, err)
+}
+
+// writeLogged puts the error text in the log only. It never holds the brief or
+// the model's answer, because the generators drop the client's text and the
+// database binds both as parameters. id 0 means there is no campaign yet.
+func writeLogged(writer http.ResponseWriter, logger *slog.Logger, status int, code, message string, id int64, err error) {
 	if logger != nil {
 		attributes := []any{"code", code, "error", err}
 		if id != 0 {

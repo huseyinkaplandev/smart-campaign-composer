@@ -72,7 +72,9 @@ func (f *fakeSegmenter) callAt(t *testing.T, index int) segmentCall {
 }
 
 func newTestRouter(pool *pgxpool.Pool, segmenter Segmenter, mode llm.Mode, logger *slog.Logger) http.Handler {
-	return NewRouter(Dependencies{Pool: pool, Segmenter: segmenter, LLMMode: mode, Logger: logger})
+	return NewRouter(Dependencies{
+		Pool: pool, Segmenter: segmenter, Composer: &fakeComposer{}, LLMMode: mode, Logger: logger,
+	})
 }
 
 func realSegmenter(pool *pgxpool.Pool, client llm.Client, logger *slog.Logger) Segmenter {

@@ -258,8 +258,8 @@ func TestSecurityGateCreateLogsHoldNoBrief(t *testing.T) {
 			return jsonBody(t, briefMarker+string(rune(0x00)))
 		}, http.StatusUnprocessableEntity},
 		{"body over the limit", func(*testing.T) string {
-			return `{"brief":"` + briefMarker + strings.Repeat("a", 9000) + `"}`
-		}, http.StatusRequestEntityTooLarge},
+			return `{"brief":"` + briefMarker + strings.Repeat("a", 70000) + `"}`
+		}, http.StatusBadRequest},
 		{"unterminated JSON", func(*testing.T) string { return `{"brief":"` + briefMarker }, http.StatusBadRequest},
 		{"body is not UTF-8", func(*testing.T) string {
 			return `{"brief":"` + briefMarker + string([]byte{0xFF}) + `"}`

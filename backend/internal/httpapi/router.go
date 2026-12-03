@@ -16,13 +16,14 @@ type Dependencies struct {
 	ReadinessChecks []Check
 	Pool            *pgxpool.Pool
 	Segmenter       Segmenter
+	Composer        Composer
 	// LLMMode decides whether the mock scenario header is read.
 	LLMMode llm.Mode
 	Logger  *slog.Logger
 }
 
-// NewRouter returns the api handler. It panics without a Pool or a Segmenter,
-// because the segment routes would otherwise fail only on the first request.
+// NewRouter returns the api handler. It panics without a Pool, a Segmenter or
+// a Composer, because the routes would otherwise fail only on the first request.
 func NewRouter(dependencies Dependencies) http.Handler {
 	if dependencies.Pool == nil {
 		panic("httpapi: Dependencies.Pool is nil")
@@ -30,12 +31,17 @@ func NewRouter(dependencies Dependencies) http.Handler {
 	if dependencies.Segmenter == nil {
 		panic("httpapi: Dependencies.Segmenter is nil")
 	}
+	if dependencies.Composer == nil {
+		panic("httpapi: Dependencies.Composer is nil")
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealth)
 	mux.Handle("GET /readyz", newReadinessHandler(dependencies.ReadinessChecks, readinessTimeout, dependencies.Logger))
 	mux.Handle("POST /api/segments/count", newSegmentCountHandler(dependencies.Pool, dependencies.Logger))
 	mux.Handle("POST /api/campaigns", newCampaignCreateHandler(dependencies.Pool, dependencies.Logger))
+	mux.Handle("GET /api/campaigns/{id}", newCampaignGetHandler(dependencies.Pool, dependencies.Logger))
 	mux.Handle("POST /api/campaigns/{id}/segment", newCampaignSegmentHandler(dependencies))
+	mux.Handle("POST /api/campaigns/{id}/content", newCampaignContentHandler(dependencies))
 	return mux
 }
 

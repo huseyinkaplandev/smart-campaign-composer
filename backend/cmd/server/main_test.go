@@ -21,7 +21,7 @@ import (
 func testLLMConfig(scenario mock.Scenario) llmConfig {
 	return llmConfig{
 		Mode: llm.ModeMock, MockScenario: scenario,
-		SegmentModel: "test-model", RepairModel: "test-repair-model", MaxTokens: 1024,
+		SegmentModel: "test-model", ContentModel: "test-content-model", RepairModel: "test-repair-model", MaxTokens: 1024,
 	}
 }
 
@@ -119,6 +119,34 @@ func TestAPIHandlerGeneratesASegmentInMockMode(t *testing.T) {
 	}
 	if len(response.Rule) == 0 || string(response.Rule) == "null" {
 		t.Fatalf("rule = %s, want the generated rule", response.Rule)
+	}
+}
+
+func TestAPIHandlerGeneratesAndServesContentInMockMode(t *testing.T) {
+	handler := seededHandler(t, mock.ScenarioValid)
+	target := "/api/campaigns/" + strconv.FormatInt(createCampaign(t, handler), 10)
+
+	for _, step := range []string{"/segment", "/content"} {
+		if recorder := post(handler, target+step, "", nil); recorder.Code != http.StatusOK {
+			t.Fatalf("%s status = %d, want 200; body %s", step, recorder.Code, recorder.Body.String())
+		}
+	}
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, target, nil))
+	var response struct {
+		Status  string `json:"status"`
+		Content struct {
+			SMS   struct{ Body string }
+			Email struct{ Subject, Preheader, Body string }
+		} `json:"content"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode body %q: %v", recorder.Body.String(), err)
+	}
+	content := response.Content
+	if recorder.Code != http.StatusOK || response.Status != "content_ready" || content.SMS.Body == "" ||
+		content.Email.Subject == "" || content.Email.Preheader == "" || content.Email.Body == "" {
+		t.Fatalf("response = %d %s, want the generated content", recorder.Code, recorder.Body.String())
 	}
 }
 

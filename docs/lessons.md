@@ -45,6 +45,10 @@ Dilimlerde yaşanan hatalar. Her satır: ne oldu, neden oldu, şimdi ne yakalıy
 - `unsupported_criteria` öğelerinde görünmez Cf karakterleri (bidi, zero-width, tag) kabul ediliyordu; DSL değerleri aynı karakterleri reddediyor (reviewer, major). Neden: zarf kontrolü kendi karakter kuralını yazdı, `segment`'teki kuralı paylaşmadı. Önlem: `criterionProblem` Cf'yi de reddeder; `TestGenerateRejectsFormatAndLineBreakCharactersInCriteria`.
 - Bu oturumda yeni yazılmış ve geçen `TestSecurityGateDefaultBudgetFitsTheHandler` gerekçesiz silindi, `security-gates.min` ona göre yazıldı (377 yerine 376); commit'ten önce fark edilip geri kondu. Neden: `check-security-gates.sh` yalnız `HEAD`'deki sayıya göre düşüşü yakalar, aynı oturumda eklenip silinen testi göremez. Önlem: sayı, silme sonrası değil ölçülen değere göre yazılır (`go test -json` ile sayılır) ve commit'lenmemiş gate silmek de "testi silme" kuralına girer. Kural, test edilemez.
 
+## D4
+
+- Yeni `security_contentgen_test.go` bir Bash heredoc ile yazılmak istendi; izin denetimi reddetti, hiçbir şey yazılmadı. Neden: `ask` kuralı yeni güvenlik testi dosyasını da kapsar (#49), tek komutta diğer dosyalarla birlikte yazılıyordu. Önlem: CLAUDE.md kuralı; `security*_test.go` yeni de olsa yalnız Write/Edit ile yazılır. Kural, test edilemez.
+
 ## Çalışma düzeni
 
 - Edit aracı `old_string` içindeki escape metnini de decode etti; eşleşme bulunamadı. Neden: Write'taki decode Edit'in arama metninde de var. Önlem: kaynakta escape metni tutulmaz, girdiler kod noktasından ve `jsonEscape` ile kurulur; `TestSecurityGateInputsAreReal` ve `scripts/check-invisible.pl` bozulmayı yakalar (#48).

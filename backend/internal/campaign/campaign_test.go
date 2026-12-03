@@ -166,7 +166,7 @@ func TestCreateRejectsBlankBriefWithTheDatabaseCheck(t *testing.T) {
 	}
 }
 
-func TestSchemaRejectsStatusesOutsideDraftAndAudienceReady(t *testing.T) {
+func TestSchemaRejectsStatusesNoTransitionUsesYet(t *testing.T) {
 	database := storetest.NewDB(t)
 	ctx := context.Background()
 
@@ -179,7 +179,7 @@ func TestSchemaRejectsStatusesOutsideDraftAndAudienceReady(t *testing.T) {
 		t.Fatalf("default status = %q, want draft", defaultStatus)
 	}
 
-	for _, status := range []string{"sending", "completed", "DRAFT", ""} {
+	for _, status := range []string{"sending", "completed", "failed", "cancelled", "DRAFT", ""} {
 		_, err := database.Pool.Exec(ctx, `INSERT INTO campaigns (brief, status) VALUES ('x', $1)`, status)
 		var pgError *pgconn.PgError
 		if !errors.As(err, &pgError) || pgError.Code != checkViolation {
@@ -188,7 +188,7 @@ func TestSchemaRejectsStatusesOutsideDraftAndAudienceReady(t *testing.T) {
 	}
 }
 
-func TestCanGenerateSegmentAllowsOnlyDraftAndAudienceReady(t *testing.T) {
+func TestCanGenerateSegmentAllowsEveryStatusBeforeApproval(t *testing.T) {
 	tests := []struct {
 		status campaign.Status
 		want   bool
@@ -196,9 +196,10 @@ func TestCanGenerateSegmentAllowsOnlyDraftAndAudienceReady(t *testing.T) {
 		{campaign.StatusDraft, true},
 		{campaign.StatusAudienceReady, true},
 		{"", false},
-		{"content_ready", false},
+		{campaign.StatusContentReady, true},
 		{"sending", false},
 		{"completed", false},
+		{"failed", false},
 		{"cancelled", false},
 		{"DRAFT", false},
 	}

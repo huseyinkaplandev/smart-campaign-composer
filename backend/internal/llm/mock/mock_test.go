@@ -12,12 +12,69 @@ import (
 	"sync"
 	"testing"
 
+	"smart-campaign-composer/backend/internal/content"
 	"smart-campaign-composer/backend/internal/llm"
 	"smart-campaign-composer/backend/internal/llm/mock"
 	"smart-campaign-composer/backend/internal/segment"
 )
 
 const modelUnderTest = "model-under-test"
+
+func TestContentScenariosProduceTheirKindOfAnswer(t *testing.T) {
+	const brief = "İstanbul'da son 30 günde sepete ürün ekleyip alışveriş yapmayan kullanıcılara kampanya gönder."
+	tests := []struct {
+		scenario   mock.Scenario
+		stopReason string
+		want       []string
+	}{
+		{mock.ScenarioValid, llm.StopEndTurn, nil},
+		{mock.ScenarioMalformed, llm.StopEndTurn, []string{"$ invalid_json"}},
+		{mock.ScenarioContentTooLong, llm.StopEndTurn, []string{"$.sms.body too_long"}},
+		{mock.ScenarioEmptyField, llm.StopEndTurn, []string{"$.email.subject empty"}},
+		{mock.ScenarioUnknownVariable, llm.StopEndTurn, []string{"$.sms.body unknown_variable"}},
+		{mock.ScenarioUnfilledPlaceholder, llm.StopEndTurn, []string{"$.email.body unfilled_placeholder"}},
+		{mock.ScenarioInventedLink, llm.StopEndTurn, []string{"$.email.body unknown_link"}},
+		{mock.ScenarioRefusal, llm.StopRefusal, nil},
+		{mock.ScenarioMaxTokens, llm.StopMaxTokens, nil},
+		{mock.ScenarioUnknownCity, llm.StopEndTurn, nil},
+		{mock.ScenarioTooVague, llm.StopEndTurn, nil},
+	}
+	for _, test := range tests {
+		t.Run(string(test.scenario), func(t *testing.T) {
+			response, err := mock.New(test.scenario).Complete(context.Background(),
+				llm.Request{Purpose: llm.PurposeContent, Model: modelUnderTest})
+			if err != nil {
+				t.Fatalf("Complete: %v", err)
+			}
+			if response.StopReason != test.stopReason || response.Model != modelUnderTest {
+				t.Fatalf("response = %+v", response)
+			}
+			if test.stopReason != llm.StopEndTurn {
+				return
+			}
+			var got []string
+			_, errs := content.Parse(response.Text, brief)
+			for _, reported := range errs {
+				got = append(got, reported.Path+" "+reported.Code)
+			}
+			if !slices.Equal(got, test.want) {
+				t.Fatalf("errors = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestContentScenariosPlayValidForSegments(t *testing.T) {
+	valid := complete(t, mock.ScenarioValid)
+	for _, scenario := range []mock.Scenario{
+		mock.ScenarioContentTooLong, mock.ScenarioEmptyField, mock.ScenarioUnknownVariable,
+		mock.ScenarioUnfilledPlaceholder, mock.ScenarioInventedLink,
+	} {
+		if got := complete(t, scenario); got != valid {
+			t.Errorf("%s: response = %+v, want the valid one", scenario, got)
+		}
+	}
+}
 
 const sampleBriefRule = `{"all": [
   {"attribute": "city", "op": "eq", "value": "İstanbul"},
@@ -108,6 +165,12 @@ func TestParseScenarioReturnsEachScenarioByExactName(t *testing.T) {
 		"refusal":        mock.ScenarioRefusal,
 		"max_tokens":     mock.ScenarioMaxTokens,
 		"too_vague":      mock.ScenarioTooVague,
+
+		"content_too_long":     mock.ScenarioContentTooLong,
+		"empty_field":          mock.ScenarioEmptyField,
+		"unknown_variable":     mock.ScenarioUnknownVariable,
+		"unfilled_placeholder": mock.ScenarioUnfilledPlaceholder,
+		"invented_link":        mock.ScenarioInventedLink,
 	}
 	for name, want := range tests {
 		t.Run(name, func(t *testing.T) {

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"smart-campaign-composer/backend/internal/content"
 	"smart-campaign-composer/backend/internal/segment"
 )
 
@@ -19,6 +20,7 @@ type Status string
 const (
 	StatusDraft         Status = "draft"
 	StatusAudienceReady Status = "audience_ready"
+	StatusContentReady  Status = "content_ready"
 )
 
 var (
@@ -28,9 +30,11 @@ var (
 	ErrConflict = errors.New("campaign: status conflict")
 	// ErrInvalidRule means a rule that segment.Parse rejects reached SaveSegment.
 	ErrInvalidRule = errors.New("campaign: invalid rule")
+	// ErrInvalidContent means content that content.Validate rejects reached SaveContent.
+	ErrInvalidContent = errors.New("campaign: invalid content")
 )
 
-// Campaign is the part of a campaign row that segment generation needs.
+// Campaign is the part of a campaign row that generation needs.
 type Campaign struct {
 	ID     int64
 	Brief  string
@@ -42,6 +46,18 @@ type Segment struct {
 	Rule                json.RawMessage
 	UnsupportedCriteria []string
 	Counts              segment.Counts
+}
+
+// Detail is everything a reader of a campaign sees. The pointers and Rule are
+// nil until a segment exists, Content is nil until content exists.
+type Detail struct {
+	Campaign
+	Rule                json.RawMessage
+	UnsupportedCriteria []string
+	Matched             *int64
+	SMSEligible         *int64
+	EmailEligible       *int64
+	Content             *content.Content
 }
 
 // Create inserts a draft campaign.
@@ -69,9 +85,45 @@ func Get(ctx context.Context, pool *pgxpool.Pool, id int64) (Campaign, error) {
 	return found, nil
 }
 
-// SaveSegment writes the rule, the unsupported criteria and the counts and
-// moves the campaign to StatusAudienceReady, all in one transaction. It
-// returns ErrNotFound, ErrConflict or ErrInvalidRule and then changes nothing.
+// GetDetail returns the campaign with its segment and content, read in one
+// statement, or ErrNotFound.
+func GetDetail(ctx context.Context, pool *pgxpool.Pool, id int64) (Detail, error) {
+	found := Detail{Campaign: Campaign{ID: id}, UnsupportedCriteria: []string{}}
+	var rule, criteria []byte
+	var smsBody, subject, preheader, emailBody *string
+	err := pool.QueryRow(ctx,
+		`SELECT c.brief, c.status, c.segment_rule, c.unsupported_criteria,
+		        c.matched_count, c.sms_eligible_count, c.email_eligible_count,
+		        t.sms_body, t.email_subject, t.email_preheader, t.email_body
+		 FROM campaigns c LEFT JOIN campaign_contents t ON t.campaign_id = c.id
+		 WHERE c.id = $1`, id).
+		Scan(&found.Brief, &found.Status, &rule, &criteria,
+			&found.Matched, &found.SMSEligible, &found.EmailEligible,
+			&smsBody, &subject, &preheader, &emailBody)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Detail{}, ErrNotFound
+	}
+	if err != nil {
+		return Detail{}, fmt.Errorf("get campaign detail: %w", err)
+	}
+	found.Rule = rule
+	if criteria != nil {
+		if err := json.Unmarshal(criteria, &found.UnsupportedCriteria); err != nil {
+			return Detail{}, fmt.Errorf("decode unsupported criteria: %w", err)
+		}
+	}
+	if smsBody != nil {
+		found.Content = &content.Content{
+			SMS:   content.SMS{Body: *smsBody},
+			Email: content.Email{Subject: *subject, Preheader: *preheader, Body: *emailBody},
+		}
+	}
+	return found, nil
+}
+
+// SaveSegment writes the rule, the unsupported criteria and the counts,
+// deletes the content and moves the campaign to StatusAudienceReady, all in
+// one transaction. It returns ErrNotFound, ErrConflict or ErrInvalidRule and then changes nothing.
 func SaveSegment(ctx context.Context, pool *pgxpool.Pool, id int64, generated Segment) error {
 	criteria := generated.UnsupportedCriteria
 	if criteria == nil {
@@ -105,6 +157,45 @@ func SaveSegment(ctx context.Context, pool *pgxpool.Pool, id int64, generated Se
 		if err != nil {
 			return fmt.Errorf("write segment: %w", err)
 		}
+		if _, err := tx.Exec(ctx, `DELETE FROM campaign_contents WHERE campaign_id = $1`, id); err != nil {
+			return fmt.Errorf("delete content: %w", err)
+		}
 		return Transition(ctx, tx, id, status, StatusAudienceReady)
+	})
+}
+
+// SaveContent writes the content, replacing any earlier one, and moves the
+// campaign to StatusContentReady, all in one transaction. The content is
+// validated against the stored brief once more. It returns ErrNotFound,
+// ErrConflict or ErrInvalidContent and then changes nothing.
+func SaveContent(ctx context.Context, pool *pgxpool.Pool, id int64, generated content.Content) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var status Status
+		var brief string
+		err := tx.QueryRow(ctx, `SELECT status, brief FROM campaigns WHERE id = $1 FOR UPDATE`, id).
+			Scan(&status, &brief)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("lock campaign: %w", err)
+		}
+		if !CanGenerateContent(status) {
+			return ErrConflict
+		}
+		if problems := content.Validate(generated, brief); len(problems) > 0 {
+			return ErrInvalidContent
+		}
+		_, err = tx.Exec(ctx,
+			`INSERT INTO campaign_contents (campaign_id, sms_body, email_subject, email_preheader, email_body)
+			 VALUES ($1, $2, $3, $4, $5)
+			 ON CONFLICT (campaign_id) DO UPDATE SET sms_body = EXCLUDED.sms_body,
+			     email_subject = EXCLUDED.email_subject, email_preheader = EXCLUDED.email_preheader,
+			     email_body = EXCLUDED.email_body, updated_at = now()`,
+			id, generated.SMS.Body, generated.Email.Subject, generated.Email.Preheader, generated.Email.Body)
+		if err != nil {
+			return fmt.Errorf("write content: %w", err)
+		}
+		return Transition(ctx, tx, id, status, StatusContentReady)
 	})
 }

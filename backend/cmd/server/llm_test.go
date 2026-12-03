@@ -22,6 +22,7 @@ func defaultConfig() llmConfig {
 		Mode:         llm.ModeMock,
 		MockScenario: mock.ScenarioValid,
 		SegmentModel: "claude-haiku-5-5",
+		ContentModel: "claude-haiku-5-5",
 		RepairModel:  "claude-sonnet-5-5",
 		MaxTokens:    4096,
 		Timeout:      12 * time.Second,
@@ -46,7 +47,7 @@ func TestLoadLLMConfigDefaults(t *testing.T) {
 	}
 
 	explicitlyEmpty := map[string]string{
-		"LLM_MODE": "", "LLM_MOCK_SCENARIO": "", "LLM_SEGMENT_MODEL": "", "LLM_MAX_TOKENS": "",
+		"LLM_MODE": "", "LLM_MOCK_SCENARIO": "", "LLM_SEGMENT_MODEL": "", "LLM_MAX_TOKENS": "", "LLM_CONTENT_MODEL": "",
 		"LLM_REPAIR_MODEL": "", "LLM_TIMEOUT": "", "LLM_MAX_RETRIES": "", "ANTHROPIC_API_KEY": "",
 	}
 	if got, err := loadLLMConfig(environment(explicitlyEmpty)); err != nil || got != want {
@@ -65,12 +66,13 @@ func TestLoadLLMConfigReadsExplicitValues(t *testing.T) {
 			env: map[string]string{
 				"LLM_MODE": "mock", "LLM_MOCK_SCENARIO": "refusal",
 				"LLM_SEGMENT_MODEL": "segment-model", "LLM_REPAIR_MODEL": "repair-model",
-				"LLM_MAX_TOKENS": "2048", "LLM_TIMEOUT": "20s", "LLM_MAX_RETRIES": "0",
+				"LLM_CONTENT_MODEL": "content-model",
+				"LLM_MAX_TOKENS":    "2048", "LLM_TIMEOUT": "20s", "LLM_MAX_RETRIES": "0",
 			},
 			want: llmConfig{
 				Mode: llm.ModeMock, MockScenario: mock.ScenarioRefusal,
 				SegmentModel: "segment-model", RepairModel: "repair-model",
-				MaxTokens: 2048, Timeout: 20 * time.Second, MaxRetries: 0,
+				ContentModel: "content-model", MaxTokens: 2048, Timeout: 20 * time.Second, MaxRetries: 0,
 			},
 		},
 		{

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 
 	"smart-campaign-composer/backend/internal/llm"
@@ -22,6 +23,12 @@ const (
 	ScenarioRefusal       Scenario = "refusal"
 	ScenarioMaxTokens     Scenario = "max_tokens"
 	ScenarioTooVague      Scenario = "too_vague"
+
+	ScenarioContentTooLong      Scenario = "content_too_long"
+	ScenarioEmptyField          Scenario = "empty_field"
+	ScenarioUnknownVariable     Scenario = "unknown_variable"
+	ScenarioUnfilledPlaceholder Scenario = "unfilled_placeholder"
+	ScenarioInventedLink        Scenario = "invented_link"
 )
 
 const (
@@ -31,8 +38,14 @@ const (
 	unknownFieldRule  = `{"all":[{"attribute":"loyalty_tier","op":"eq","value":"gold"}]}`
 	unknownCityRule   = `{"all":[{"attribute":"city","op":"eq","value":"Atlantis"}]}`
 	limitOverflowRule = `{"all":[{"event":"purchase","op":"occurred","within_days":3650}]}`
+
+	sampleSMS     = "Merhaba {{first_name}}, sepetinizdeki ürünler sizi bekliyor. Alışverişinizi tamamlamak için sepetinize göz atın."
+	sampleSubject = "{{first_name}}, sepetinizde ürünler kaldı"
+	sampleBody    = `Merhaba {{first_name}},\n\nSepetinize eklediğiniz ürünler hâlâ sizi bekliyor.` +
+		` Alışverişinizi dilediğiniz zaman tamamlayabilirsiniz.\n\nİyi alışverişler.`
 )
 
+// A scenario that only one map has plays ScenarioValid for the other purpose.
 var responses = map[Scenario]llm.Response{
 	ScenarioValid:         {Text: ruleProposal(sampleRule), StopReason: llm.StopEndTurn},
 	ScenarioMalformed:     {Text: `{"outcome":"rule","rule":{"all":[`, StopReason: llm.StopEndTurn},
@@ -45,6 +58,32 @@ var responses = map[Scenario]llm.Response{
 		Text:       `{"outcome":"too_vague","rule":null,"unsupported_criteria":["sadık müşteriler"]}`,
 		StopReason: llm.StopEndTurn,
 	},
+}
+
+var contentResponses = map[Scenario]llm.Response{
+	ScenarioValid:     {Text: contentAnswer(sampleSMS, sampleSubject, sampleBody), StopReason: llm.StopEndTurn},
+	ScenarioMalformed: {Text: `{"sms":{"body":`, StopReason: llm.StopEndTurn},
+	ScenarioRefusal:   {StopReason: llm.StopRefusal},
+	ScenarioMaxTokens: {Text: `{"sms":{"body":"Merh`, StopReason: llm.StopMaxTokens},
+	ScenarioContentTooLong: {
+		Text: contentAnswer(strings.Repeat("Sepetiniz bekliyor. ", 10), sampleSubject, sampleBody), StopReason: llm.StopEndTurn,
+	},
+	ScenarioEmptyField: {Text: contentAnswer(sampleSMS, "", sampleBody), StopReason: llm.StopEndTurn},
+	ScenarioUnknownVariable: {
+		Text: contentAnswer("Merhaba {{phone}}, sepetiniz bekliyor.", sampleSubject, sampleBody), StopReason: llm.StopEndTurn,
+	},
+	ScenarioUnfilledPlaceholder: {
+		Text: contentAnswer(sampleSMS, sampleSubject, "Merhaba [MÜŞTERİ ADI], sepetiniz bekliyor."), StopReason: llm.StopEndTurn,
+	},
+	ScenarioInventedLink: {
+		Text: contentAnswer(sampleSMS, sampleSubject, "Sepetiniz: https://kampanya.example.com/sepet"), StopReason: llm.StopEndTurn,
+	},
+}
+
+// contentAnswer takes texts that are already escaped for a JSON string.
+func contentAnswer(smsBody, subject, emailBody string) string {
+	return `{"sms":{"body":"` + smsBody + `"},"email":{"subject":"` + subject +
+		`","preheader":"Seçtiğiniz ürünler hâlâ sepetinizde.","body":"` + emailBody + `"}}`
 }
 
 func ruleProposal(rule string) string {
@@ -60,10 +99,16 @@ var ErrUnknownScenario = errors.New("mock: unknown scenario")
 // unknown.
 func ParseScenario(name string) (Scenario, error) {
 	scenario := Scenario(name)
-	if _, known := responses[scenario]; !known {
+	if !known(scenario) {
 		return "", ErrUnknownScenario
 	}
 	return scenario, nil
+}
+
+func known(scenario Scenario) bool {
+	_, segmentScenario := responses[scenario]
+	_, contentScenario := contentResponses[scenario]
+	return segmentScenario || contentScenario
 }
 
 // WithScenario overrides the client's default scenario for one request.
@@ -96,9 +141,16 @@ func (c *Client) Complete(ctx context.Context, request llm.Request) (llm.Respons
 	if override, ok := ScenarioFromContext(ctx); ok {
 		scenario = override
 	}
-	response, known := responses[scenario]
-	if !known {
+	if !known(scenario) {
 		return llm.Response{}, ErrUnknownScenario
+	}
+	answers := responses
+	if request.Purpose == llm.PurposeContent {
+		answers = contentResponses
+	}
+	response, own := answers[scenario]
+	if !own {
+		response = answers[ScenarioValid]
 	}
 	response.Model = request.Model
 	return response, nil

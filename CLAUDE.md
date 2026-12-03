@@ -19,7 +19,7 @@ Core principle: **the LLM proposes, the backend enforces the rules, the human ap
 - `make up` — `docker compose up` with seed and mock provider.
 - `make test` — backend and frontend tests, mock LLM only.
 - `make verify` — invisible-character, repo guard and security-gate count checks (`scripts/`), gofmt check, go vet, `go test -race` against `postgres-test`, frontend typecheck and tests, `docker compose config`. The Stop hook runs it at the end of every task that changed code.
-- No `make eval`: the segment eval was not built (DECISIONS #29). A smoke script will replace it; it does not exist yet.
+- No `make eval`: the segment eval was not built (DECISIONS #29). `make smoke` checks the API flow against the contract in mock mode instead (`scripts/smoke.sh`, DECISIONS #67).
 - `make e2e` — full compose flow from brief to completed campaign.
 
 ## Invariants

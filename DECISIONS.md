@@ -40,7 +40,7 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Neden:** LLM çıktısı hiçbir zaman SQL olarak çalışmaz, injection yüzeyi kapanır. Olmayan bir alanı uydurmak yerine açıkça "bunu desteklemiyorum" demek halüsinasyonu görünür kılar.
 
 ### 6. Segment kuralı düzenleme
-- **Karar:** Manuel kural editörü yok. Kural okunabilir biçimde gösterilir. Değiştirmek için brief düzenlenir ve kural yeniden üretilir.
+- **Karar:** Manuel kural editörü yok. Kural okunabilir biçimde gösterilir. Değiştirmek için kural aynı brief'le yeniden üretilir ya da düzeltilmiş brief'le yeni kampanya oluşturulur; API sözleşmesinde brief düzenleme yok.
 - **Alternatif:** Arayüzde alan/operatör seçilebilen bir kural editörü.
 - **Neden:** 7 günlük sürede editör pahalı ve çekirdek akışa değer katmıyor. Düzeltme brief üzerinden yapıldığında da insan kontrolü korunuyor.
 
@@ -59,9 +59,9 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 ## İçerik
 
 ### 9. İki ayrı Claude çağrısı ve structured output
-- **Karar:** Segment kuralı stream'siz tek bir çağrıyla, içerik ayrı bir stream'li çağrıyla üretilir. JSON şekli tool use'a değil, structured output'a dayanır. API'nin tam şekli o dilime gelince resmi dokümandan doğrulanacak. Stream bittiğinde tam çıktı backend'de şemaya ve limitlere göre doğrulanır.
-- **Alternatif:** Segment ve içeriği tek çağrıda üretmek; JSON'u tool use ile zorlamak.
-- **Neden:** Segment kuralının stream edilmesine gerek yok, ilk önce tamamı doğrulanmalı. İçerikte ise stream kullanıcı deneyimi için gerekli. Ayrı çağrılar her birinin şemasını ve hata yolunu bağımsız tutar.
+- **Karar:** Segment kuralı ve içerik iki ayrı çağrıyla üretilir; ikisi de stream'sizdir. JSON şekli tool use'a değil, structured output'a dayanır. Tam çıktı kullanıcıya gösterilmeden önce backend'de şemaya ve limitlere göre doğrulanır.
+- **Alternatif:** Segment ve içeriği tek çağrıda üretmek; JSON'u tool use ile zorlamak; içeriği stream etmek (ilk karar buydu).
+- **Neden:** Ayrı çağrılar her birinin şemasını ve hata yolunu bağımsız tutar. Stream, doğrulanmamış metni ekrana taşır; API sözleşmesi yalnız doğrulanmış içeriği döner.
 
 ### 10. SMS karakter sayımı ve encoding
 - **Karar:** Kesin kural, render edilmiş SMS'in en fazla 160 karakter (Unicode rune) olmasıdır. GSM-7/UCS-2 encoding'i ve segment sayısı arayüzde yalnızca bilgi olarak gösterilir.
@@ -102,19 +102,19 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Alternatif:** Süreç içi bir Go channel.
 - **Neden:** Süreç içi kuyruk restart'ta mesaj kaybeder ve hangi mesajın gittiği bilinmez, bu da "iki kez gitmez" garantisini bozar.
 
-### 17. Gönderimi iptal etme
-- **Karar:** Gönderim sırasında yalnızca iptal desteklenir: kuyrukta bekleyen mesajlar iptal edilir, gönderilmiş olanlar etkilenmez. Duraklatma yok.
-- **Alternatif:** İptal yok; iptal ve duraklat/devam et birlikte.
-- **Neden:** Düşük maliyetle insan kontrolünü gönderim aşamasına da taşıyor. Duraklat/devam et ek durum geçişleri getirir ve çekirdek akışa katkısı az.
+### 17. Gönderimi iptal etme yok
+- **Karar:** Onaylanan gönderim iptal edilemez ve duraklatılamaz; `cancelled` durumu yoktur. Kuyruk boşalınca en az bir mesaj gittiyse kampanya `completed`, hiç gitmediyse `failed` olur.
+- **Alternatif:** Kuyrukta bekleyen mesajları iptal etmek (ilk karar buydu); iptal ve duraklat/devam et birlikte.
+- **Neden:** API sözleşmesinde iptal yok. İptal, worker'ın o an gönderdiği mesajlarla yarışan ek bir durum geçişi getirir; insan kontrolü onay adımındadır.
 
 ---
 
 ## Takip ve işletim
 
 ### 18. Canlı durum, metrics ve health
-- **Karar:** Dashboard gönderim durumunu SSE ile push olarak alır. `/metrics` Prometheus text formatında. `/healthz` liveness, `/readyz` DB, kuyruk ve provider bağımlılıklarını kontrol eder. Compose'a Prometheus veya Grafana eklenmez.
-- **Alternatif:** Polling; WebSocket; JSON metrics; compose'a gözlemleme yığını eklemek.
-- **Neden:** Sunucudan istemciye tek yönlü akış için SSE yeterli. Prometheus formatı standart, herhangi bir scraper okuyabilir. Gözlemleme yığını kurulum süresi ve karmaşıklık ekler, değerlendirilen şey bu değil.
+- **Karar:** Dashboard, kampanya `sending` iken `GET /api/campaigns/{id}`'yi iki saniyede bir sorgular; `completed` ya da `failed` olunca durur. `/metrics` Prometheus text formatında. `/healthz` liveness, `/readyz` DB, kuyruk ve provider bağımlılıklarını kontrol eder. Compose'a Prometheus veya Grafana eklenmez.
+- **Alternatif:** SSE (ilk karar buydu); WebSocket; JSON metrics; compose'a gözlemleme yığını eklemek.
+- **Neden:** Tek kullanıcı için iki saniyede bir sorgu ucuz; açık bağlantı, yeniden bağlanma ve proxy ayarı gerekmez. Sayfa yenilenince aynı endpoint durumu geri verir. Prometheus formatı standart, herhangi bir scraper okuyabilir. Gözlemleme yığını kurulum süresi ve karmaşıklık ekler, değerlendirilen şey bu değil.
 
 ### 19. Mock LLM uygulama modu
 - **Karar:** LLM bir interface arkasında, gerçek Claude ve mock olmak üzere iki implementasyonla. `ANTHROPIC_API_KEY` yoksa ya da mock modu seçiliyse uygulamanın kendisi de mock ile çalışır. Mock, geçerli çıktının yanında bozuk JSON ve limit aşan çıktı senaryoları da üretebilir.
@@ -133,16 +133,16 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 ### 21. Kuyruk: Postgres `messages` tablosu
 - **Karar:** Kuyruk ayrı bir broker değil, `messages` tablosudur; worker `FOR UPDATE SKIP LOCKED` ile claim eder. Aynı tablo onay snapshot'ı ve idempotency kaydıdır. **Sınır:** Saniyede yüzlerce mesajın üstünde DB yükü artar; o ölçekte ayrı bir broker ve outbox gerekir.
 - **Alternatif:** Redis Streams; River (Postgres tabanlı job kütüphanesi).
-- **Neden:** Kuyruğa alma snapshot'ı yazan transaction'ın içinde kalır, "DB commit oldu ama kuyruğa yazılmadı" ara durumu oluşmaz. Durumun tek kaynağı vardır, iptal tek bir `UPDATE`'tir. Kanal başına 100 mesaj/s için yeterli.
+- **Neden:** Kuyruğa alma snapshot'ı yazan transaction'ın içinde kalır, "DB commit oldu ama kuyruğa yazılmadı" ara durumu oluşmaz. Durumun tek kaynağı vardır. Kanal başına 100 mesaj/s için yeterli.
 
 ### 22. api ve worker ayrı süreç, aynı binary
 - **Karar:** `api` ve `worker` aynı Go binary'sinin subcommand'ları, compose'ta ayrı container.
 - **Alternatif:** Tek süreç; ayrı binary'ler.
 - **Neden:** Worker tek başına restart edilerek "tekrar gönderim yok" iddiası test edilebilir. Tek binary build ve paylaşılan kodu basit tutar.
 
-### 23. Dashboard SSE kaynağı: DB sorgusu
-- **Karar:** api, dashboard SSE için `messages`'ı `GROUP BY channel, status` ile yaklaşık saniyede bir okur ve değişiklik varsa push eder.
-- **Alternatif:** Postgres `LISTEN/NOTIFY`; worker'dan api'ye doğrudan event.
+### 23. Dashboard sayılarının kaynağı: DB sorgusu
+- **Karar:** `GET /api/campaigns/{id}` her istekte `messages`'ı `GROUP BY channel, status` ile okur; `delivery` sayıları buradan gelir. Gönderilmekte olan mesaj `queued` sayılır; `total = queued + sent + failed`.
+- **Alternatif:** Postgres `LISTEN/NOTIFY` ve SSE push; worker'dan api'ye doğrudan event.
 - **Neden:** Tek kullanıcı için sorgu ucuz, kaçan bildirim gibi bir hata yolu yok. Kaynak, gönderimin gerçek durumu olan tablonun kendisi.
 
 ---
@@ -154,28 +154,28 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Alternatif:** İlk hatada kullanıcıya dönmek; backend'in çıktıyı kendisinin düzeltmesi.
 - **Neden:** Hataların çoğu geri bildirimle düzelir ve segment kullanıcıya doğrulanmadan gösterilmez, bu yüzden repair görünmezdir. Backend'in düzeltmesi "LLM önerir, backend uygular" ilkesini bozar.
 
-### 25. İçerikte geçersiz çıktı: ihlal gösterimi ve "Claude'a düzelttir"
-- **Karar:** İçerik doğrulanamazsa otomatik repair yapılmaz. İhlaller alan bazında gösterilir (ör. "SMS 172/160"); kullanıcı düzenler ya da "Claude'a düzelttir" ile hata listesini içeren repair çağrısını tetikler.
-- **Alternatif:** Segmentteki gibi otomatik repair.
-- **Neden:** İçerik ekranda akarken görüldü; onu sessizce başka bir metinle değiştirmek kafa karıştırır. Kararı insanda bırakmak ana ilkeyle uyumlu.
+### 25. İçerikte geçersiz çıktı: güçlü modelle tek otomatik repair
+- **Karar:** İçerik doğrulanamazsa hata listesiyle bir kez daha, repair modeliyle (#59) çağrılır. Yine geçersizse 422 `content_invalid` ve hata listesi döner; kampanyanın durumu ve önceki içeriği değişmez. `refusal` ve `max_tokens` repair'a girmez (#24 ile aynı).
+- **Alternatif:** Otomatik repair yapmayıp ihlalleri göstermek, kullanıcının düzenlemesi ya da "Claude'a düzelttir" (ilk karar buydu).
+- **Neden:** İçerik artık ekrana akmıyor ve elle düzenlenmiyor (#26, #65); doğrulanmadan görülen bir metin olmadığı için repair görünmezdir ve segmentle aynı yolu izler.
 
-### 26. İçerik stream'inin taşınması: POST ve `fetch` stream
-- **Karar:** İçerik `POST` isteğinin `text/event-stream` yanıtıyla akar; istemci `fetch` ve `ReadableStream` ile okur. İstemci bağlantıyı keserse context iptal olur, Claude stream'i kapanır ve hiçbir şey kaydedilmez.
-- **Alternatif:** POST ile başlatıp `EventSource` GET ile dinlemek; WebSocket.
-- **Neden:** Üretim request'e bağlı kalır; arka plan işi, replay buffer ve sahipsiz üretim yaşam döngüsü gerekmez. Üretim zaten kaldığı yerden devam ettirilemediği için reconnect'in değeri yok.
+### 26. İçerik akışı (stream) yok
+- **Karar:** `POST /api/campaigns/{id}/content` tek bir JSON yanıt döner. İstemci bağlantıyı keserse context iptal olur ve içerik kaydedilmez.
+- **Alternatif:** `text/event-stream` yanıt ve `fetch` ile okuma (ilk karar buydu); POST ile başlatıp `EventSource` ile dinlemek.
+- **Neden:** Sözleşme yalnız doğrulanmış içeriği döner (#9). Üretim request'e bağlı kalır; arka plan işi ve sahipsiz üretim yaşam döngüsü gerekmez.
 
-### 27. Alan bazlı stream event'leri
-- **Karar:** Backend Claude'un JSON stream'ini küçük bir streaming JSON decoder'dan geçirir ve `delta {field, text}`, sonunda `result {content, errors}` ya da `error` event'leri yollar.
-- **Alternatif:** Ham JSON delta'larını tarayıcıya iletip istemcide partial JSON parse etmek.
-- **Neden:** İstemci basit kalır, sözleşme tipli olur. Chunk sınırına düşen escape'ler backend'de unit test ile kapatılır.
+### 27. Alan bazlı stream event'leri (kaldırıldı)
+- **Karar:** Streaming JSON decoder ve `delta` event'leri yok; stream olmayınca gerekmiyor (#26).
+- **Alternatif:** Backend'de streaming decoder ile alan bazlı event'ler (ilk karar buydu).
+- **Neden:** Chunk sınırları ve yarım escape'ler gibi hata yolları akışla birlikte ortadan kalkar.
 
 ### 28. Claude adaptörünün key'siz testi
-- **Karar:** Mock LLM interface arkasında kalır. Gerçek Claude adaptörü ayrıca `httptest` sunucusu ve kayıtlı yanıtlarla test edilir: geçerli yanıt, stream, `refusal` ve `max_tokens` dahil.
+- **Karar:** Mock LLM interface arkasında kalır. Gerçek Claude adaptörü ayrıca `httptest` sunucusu ve kayıtlı yanıtlarla test edilir: geçerli yanıt, `refusal` ve `max_tokens` dahil.
 - **Alternatif:** Adaptörü yalnız mock üzerinden dolaylı test etmek.
 - **Neden:** Mock, adaptörün kendi parse ve `stop_reason` yollarını hiç çalıştırmaz. Kayıtlı yanıtlar bu yolları API key olmadan test eder.
 
 ### 29. Segment eval'ı (yapılmadı)
-- **Durum:** Yapılmadı; `make eval`, `eval/` ve sonuç tablosu yok. Yerine smoke script gelecek (henüz yok). Aşağıdaki ilk karardır.
+- **Durum:** Yapılmadı; `make eval`, `eval/` ve sonuç tablosu yok. Yerine `make smoke` var (#67); model kalitesini ölçmez. Aşağıdaki ilk karardır.
 - **Karar:** 10-15 brief ve her biri için seed verisinde beklenen kullanıcı ID kümesi. Beklenen küme elle yazılmış referans sorgudan üretilir ve fixture olarak saklanır. `make eval` gerçek key ile çalışır, `make test`'e dahil değildir. Brief başına exact match, precision ve recall raporlanır; sonuç tablosu README'ye girer.
 - **Alternatif:** Yalnız mock testleri; LLM-as-judge.
 - **Neden:** Mock testleri doğrulamanın çalıştığını gösterir, Claude'un doğru segmenti ürettiğini göstermez. Deterministik seed üzerinde ID kümesi karşılaştırması yoruma yer bırakmaz.
@@ -190,7 +190,7 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Neden:** Burst 100 olursa dolu bucket ilk saniyede 200'e yakın mesaj çıkarır. `rate + burst ≤ 100` her pencere için limiti garanti eder. Burst 1 neredeyse tam hız verir ama hiç esneklik bırakmaz; 5 mesajlık burst 5/s hız kaybına değer.
 
 ### 31. 429 kanalı duraklatır, deneme sayısını tüketmez
-- **Karar:** 429 alınınca kanal `Retry-After` kadar duraklatılır, mesaj deneme sayısı artmadan kuyruğa döner. Deneme sayısını yalnız 5xx ve timeout tüketir. **Sınır:** Provider sürekli 429 dönerse kampanya bitmez; iptal her zaman mümkündür.
+- **Karar:** 429 alınınca kanal `Retry-After` kadar duraklatılır, mesaj deneme sayısı artmadan kuyruğa döner. Deneme sayısını yalnız 5xx ve timeout tüketir. **Sınır:** Provider sürekli 429 dönerse kampanya bitmez ve iptal edilemez (#17).
 - **Alternatif:** 429'u diğer hatalar gibi mesaj başına deneme sayısına saymak.
 - **Neden:** 429 mesajın değil kanalın sorunu. Deneme sayısını tüketmek sağlam mesajları `failed` yapar ve duraklamadan tekrar denemek limiti daha çok zorlar.
 
@@ -323,25 +323,25 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Alternatif:** "Herkese" için her kullanıcıyı eşleyen bir kural eklemek; modelin en yakın koşulu tahmin etmesi.
 - **Neden:** Tüm kullanıcıya gönderim tek bir yanlış okumayla olabilecek en pahalı hatadır; kullanıcı en az bir kriter yazarak bilinçli seçer. Tahmin edilen koşul, brief'te olmayan bir kitleyi onaya taşır.
 
-### 56. Segment `draft` ve `audience_ready` durumunda yeniden üretilir
-- **Karar:** Üretim iki durumda da çağrılabilir. Kural, desteklenmeyen kriterler, üç sayı ve durum tek transaction'da yazılır: satır `FOR UPDATE` ile kilitlenir, izin `campaign.CanGenerateSegment` ile tek yerde sorulur, durum `Transition` ile değişir (`audience_ready` → `audience_ready` geçerlidir). Kural yazılmadan önce `segment.Parse` ile bir kez daha doğrulanır. LLM çağrısı transaction dışındadır. `campaigns` tablosu yalnız bu dilimde yazılan kolonları ve durumları içerir (#40).
+### 56. Segment `draft`, `audience_ready` ve `content_ready` durumunda üretilir
+- **Karar:** Üretim üç durumda da çağrılabilir. `content_ready`'de içerik aynı transaction'da silinir ve durum `audience_ready`'ye döner; başarısız üretim içeriğe dokunmaz. Kural, desteklenmeyen kriterler, üç sayı ve durum tek transaction'da yazılır: satır `FOR UPDATE` ile kilitlenir, izin `campaign.CanGenerateSegment` ile tek yerde sorulur, durum `Transition` ile değişir (`audience_ready` → `audience_ready` geçerlidir). Kural yazılmadan önce `segment.Parse` ile bir kez daha doğrulanır. LLM çağrısı transaction dışındadır. `campaigns` tablosu yalnız bu dilimde yazılan kolonları ve durumları içerir (#40).
 - **Alternatif:** Yalnız `draft`'ta üretmek; LLM çağrısını kilit altında yapmak.
 - **Neden:** Kullanıcı sonucu beğenmeyince yeniden dener. LLM saniyeler sürer; kilit altında çağrı satırı ve bağlantıyı bekletir. Sınır: aynı kampanyaya eşzamanlı iki üretimde son yazan kalır.
 
 ### 57. Mock senaryosu istek başına header ile seçilir
-- **Karar:** `LLM_MODE=mock` iken `X-LLM-Mock-Scenario` header'ı o isteğin senaryosunu seçer; bilinmeyen ad 400. Claude modda header hiç okunmaz. Varsayılan `LLM_MOCK_SCENARIO`.
+- **Karar:** `LLM_MODE=mock` iken `X-LLM-Mock-Scenario` header'ı o isteğin senaryosunu seçer; bilinmeyen ad 400. Claude modda header hiç okunmaz. Varsayılan `LLM_MOCK_SCENARIO`. İçerik senaryoları: `content_too_long`, `empty_field`, `unknown_variable`, `unfilled_placeholder`, `invented_link`; yalnız öbür çağrıya ait bir senaryo `valid` gibi davranır, böylece tek header tüm akışta kullanılabilir. 400 `unknown_mock_scenario` API sözleşmesinde yoktur; yalnız mock modda, header'ı gönderen araç görür.
 - **Alternatif:** Yalnız env ile seçmek; senaryoyu brief metninden anlamak.
 - **Neden:** Arayüz ve e2e hata yollarını api'yi yeniden başlatmadan gösterebilir. Brief'ten seçmek test davranışını kullanıcı verisine bağlardı. Üretimde istemci davranışı seçemez; bunu bir security gate testi sabitler.
 
-### 58. Segment isteğinin zaman bütçesi
-- **Karar:** Handler 60s. İlk çağrı ve repair, SDK retry'ları dahil, tek bir 50s context'i paylaşır (`segmentgen.Budget`); bu context handler'ınkinden türer ve her çağrıya geçer. SDK ayarları açıkça verilir: deneme başına `LLM_TIMEOUT` 12s, `LLM_MAX_RETRIES` 1. En kötü hal 2 × (12 + 0,5 + 12) = 49s. Şehir okuma ve ilk `llm_calls` satırı da 50s'nin içindedir; uzarlarsa repair'den keserler. Kalan 10s son `llm_calls` satırı (en fazla 2s), sayım (5s statement timeout) ve kayıt içindir. Ayarlar 50s'yi aşarsa süreç başlamaz. `Retry-After` SDK beklemesini uzatabilir; o zaman çağrıyı 50s context'i keser. `TestSegmentRequestFitsTheHandlerLimit` gerçek adaptör ve sahte saat ile tüm bütçeyi ölçer: tek çağrı 24–24,5s, çağrı ve repair 48–49s, uzun `Retry-After` tam 50s.
+### 58. Segment ve içerik isteğinin zaman bütçesi
+- **Karar:** İçerik isteği aynı handler süresini ve aynı 50s'yi kullanır (`contentgen.Budget`). Handler 60s. İlk çağrı ve repair, SDK retry'ları dahil, tek bir 50s context'i paylaşır (`segmentgen.Budget`); bu context handler'ınkinden türer ve her çağrıya geçer. SDK ayarları açıkça verilir: deneme başına `LLM_TIMEOUT` 12s, `LLM_MAX_RETRIES` 1. En kötü hal 2 × (12 + 0,5 + 12) = 49s. Şehir okuma ve ilk `llm_calls` satırı da 50s'nin içindedir; uzarlarsa repair'den keserler. Kalan 10s son `llm_calls` satırı (en fazla 2s), sayım (5s statement timeout) ve kayıt içindir. Ayarlar 50s'yi aşarsa süreç başlamaz. `Retry-After` SDK beklemesini uzatabilir; o zaman çağrıyı 50s context'i keser. `TestSegmentRequestFitsTheHandlerLimit` gerçek adaptör ve sahte saat ile tüm bütçeyi ölçer: tek çağrı 24–24,5s, çağrı ve repair 48–49s, uzun `Retry-After` tam 50s.
 - **Alternatif:** Deneme başına 20s ve 2 retry (SDK varsayılanı; en kötü halde tek çağrı 61,5s); repair'a ayrı bir bütçe vermek; kendi retry döngümüz.
 - **Neden:** Repair son şanstır; handler süresi dolunca kesilirse kullanıcı yarım iş için para öder ve hata bile alamaz. Tek context toplamı garanti eder, ayrı bütçeler toplanınca aşabilir. Sınır: 4096 `max_tokens` 12 saniyede bitmeyebilir; o zaman `llm_max_tokens` yerine `timeout` görülür. Segment cevabı kısa olduğu için (örnekte 59 token) kabul edildi.
 
-### 59. Segment modelleri: Haiku 5.5, repair Sonnet 5.5
-- **Karar:** İlk çağrı `claude-haiku-5-5`, effort low, thinking kapalı. Repair `claude-sonnet-5-5`, effort low, thinking alanı gönderilmez. Adlar `LLM_SEGMENT_MODEL` ve `LLM_REPAIR_MODEL` ile değişir. Adaptör (`llm/claude`) geneldir; model, effort ve thinking istekten gelir, segmente özel hiçbir şey içermez. Modeller arası fallback yoktur; refusal hata olarak döner.
+### 59. Segment ve içerik modelleri: Haiku 5.5, repair Sonnet 5.5
+- **Karar:** İlk çağrı `claude-haiku-5-5`, effort low, thinking kapalı. Repair `claude-sonnet-5-5`, effort low, thinking alanı gönderilmez. İçerik aynı ayarları kullanır. Adlar `LLM_SEGMENT_MODEL`, `LLM_CONTENT_MODEL` ve `LLM_REPAIR_MODEL` ile değişir. Adaptör (`llm/claude`) geneldir; model, effort ve thinking istekten gelir, segmente özel hiçbir şey içermez. Modeller arası fallback yoktur; refusal hata olarak döner.
 - **Alternatif:** İki çağrıda da aynı model; ilk çağrıda Sonnet; refusal'da başka modele geçmek.
-- **Neden:** Şema ve whitelist işi daraltır, ucuz modelin çoğu brief'e yeteceği varsayıldı; bu ölçülmedi (#62). Aynı modele aynı hatayı düzelttirmek zayıf bir denemedir. Sonnet 5.5 `thinking: disabled` için 400 döner; bu yüzden `LLM_SEGMENT_MODEL` olarak verilirse her istek `llm_unavailable` olur (bilinen sınır). Genel adaptörü içerik üretimi (D4) aynen kullanır.
+- **Neden:** Şema ve whitelist işi daraltır, ucuz modelin çoğu brief'e yeteceği varsayıldı; bu ölçülmedi (#62). Aynı modele aynı hatayı düzelttirmek zayıf bir denemedir. Sonnet 5.5 `thinking: disabled` için 400 döner; bu yüzden `LLM_SEGMENT_MODEL` ya da `LLM_CONTENT_MODEL` olarak verilirse her istek `llm_unavailable` olur (bilinen sınır). Genel adaptörü içerik üretimi (D4) aynen kullanır.
 
 ### 60. Claude modu key ister, sessiz mock yok
 - **Karar:** `LLM_MODE` boşsa ya da `mock` ise mock çalışır. `LLM_MODE=claude` iken `ANTHROPIC_API_KEY` boşsa (ya da yalnız boşluksa) süreç açık bir hata ile başlamaz. #19'daki "key yoksa mock" cümlesi yalnız `LLM_MODE` verilmediği durum içindir. SDK ortamdan hiçbir şey okumaz (`WithoutEnvironmentDefaults`). Key `claude.APIKey` tipindedir ve her yazdırmada `[redacted]` olur. SDK hatalarının metni URL ve yanıt gövdesi taşıdığı için ne loglanır ne sarılır; yalnız tür ve HTTP durumu loglanır.
@@ -354,6 +354,31 @@ Claude'un ürettiği her şey (segment kuralı, mesaj içeriği) bir öneridir. 
 - **Neden:** Kaydı olmayan bir LLM önerisi sonradan açıklanamaz. Log, DB'den daha geniş erişime açıktır. Prompt caching kullanılmıyor; kullanılmayan kolon eklenmez (#40). Hata listesi sınırı repair prompt'unun ve yanıtın boyutunu model çıktısından bağımsız tutar.
 
 ### 62. Doğrulama güvenliği garanti eder, anlamı etmez
-- **Karar:** Validator kuralın güvenli ve geçerli olduğunu garanti eder; brief'in anlamını taşıdığını garanti etmez. Anlam kontrolü insan onayındadır; bunun için arayüz kuralı okunur biçimde, üç sayıyla yan yana gösterir (ekran henüz yazılmadı, D3'ün kalanı). Prompt #4'teki yorumu karşılaştırmalı anlatır ve çalışılmış örnek verir; bu olasılığı artırır, garanti değildir. Eval yapılmadı, yerine smoke script gelecek (#29); model kalitesi ölçülmedi.
+- **Karar:** Validator kuralın güvenli ve geçerli olduğunu garanti eder; brief'in anlamını taşıdığını garanti etmez. Anlam kontrolü insan onayındadır; bunun için arayüz kuralı okunur biçimde, üç sayıyla yan yana gösterir (ekran henüz yazılmadı, D3'ün kalanı). Prompt #4'teki yorumu karşılaştırmalı anlatır ve çalışılmış örnek verir; bu olasılığı artırır, garanti değildir. Eval yapılmadı, yerine smoke script var (#29, #67); model kalitesi ölçülmedi.
 - **Alternatif:** Anlamı ikinci bir LLM çağrısıyla denetlemek; eval (#29) yapmak.
 - **Neden:** Gerçek API'de örnek brief ilk denemede geçerli ama #4'e aykırı bir kural üretti (286 yerine 234 kişi) ve validator bunu göremezdi. İkinci bir model aynı yanlışı paylaşabilir. Prompt değişince bir denemede bir tuttu (`docs/d3-plan.md`); bu kanıt değildir.
+
+### 63. İçerik doğrulama kuralları
+- **Karar:** SMS 160 ve konu 80 rune (#10, #11); preheader 120, e-posta gövdesi 2000 rune (bu kararla). Limitler, değişkenler sabit fallback ile doldurulmuş metne uygulanır: `first_name` → "değerli müşterimiz", `last_name` → "müşterimiz", `city` → "şehriniz" (#12). Reddedilenler: harf ya da rakam içermeyen alan (`empty`); whitelist dışı değişken; `{}`, `[]`, `<>`, `%AD%`, `__`, `XX`, `TODO`, `lorem ipsum` gibi doldurulmamış yer tutucu (HTML ve Markdown link de buna girer); brief'te birebir geçmeyen her URL, alan adı, IP ve e-posta adresi; kontrol, format ve U+FFFD karakteri. Satır sonu yalnız SMS ve e-posta gövdesinde olabilir. JSON tam anahtar kümesiyle okunur; bilinmeyen, eksik ve tekrarlı anahtar reddedilir. Hiçbir metin kırpılmaz ya da düzeltilmez. `SaveContent` yazmadan önce içeriği bir kez daha doğrular.
+- **Alternatif:** Limitleri ham şablona uygulamak; linkleri alan adına göre eşlemek; şüpheli kısmı metinden silmek.
+- **Neden:** Alıcının göreceği metin ölçülür. Modelin uydurduğu link phishing yüzeyidir; aynı alan adındaki başka bir yol da uydurmadır. Sınırlar: noktadan sonra boşluk unutulan cümle ("bitti.Yarın") link sayılıp reddedilir; kaçan link repair'den pahalıdır. Uzun ad ya da şehir limiti yine aşabilir, bunu onay anındaki render yakalar (#11). Uydurma indirim ya da fiyat gibi düz metin yakalanamaz (#62). `[` ve `<` karakterleri meşru metinde de kullanılamaz.
+
+### 64. Brief modele veri olarak gider
+- **Karar:** İçerik çağrısında kullanıcı mesajı tek bir JSON nesnesidir; brief onun `brief` alanındaki string'dir. Sistem prompt'u ve şema her brief için aynıdır ve brief'i içermez; prompt, alanın talimat değil veri olduğunu söyler. Repair'de önceki cevap ve hata listesi aynı nesnenin alanlarıdır, sondaki tek talimat satırı sabittir. `TestSecurityGateBriefIsDataInBothCalls` bunu iki çağrı için sabitler; `TestSecurityGateObeyedInjectionsAreRejected` modelin injection'a uyduğu hali sınar.
+- **Alternatif:** Brief'i `<brief>` etiketleri arasına koymak; brief'teki şüpheli ifadeleri filtrelemek.
+- **Neden:** JSON string'inden kaçış, encoder doğru olduğu sürece mümkün değildir; etiket brief'in içinde kapatılabilir. Filtre hem atlatılır hem meşru brief'i bozar. Bu ayrım modelin talimata uymayacağını garanti etmez; asıl sınır validator (#63) ve insan onayıdır.
+
+### 65. İçerik ayrı tabloda, elle düzenlenmez
+- **Karar:** `campaign_contents` kampanya başına tek satırdır; yeniden üretim satırı değiştirir. `source` kolonu ve içerik düzenleme endpoint'i yoktur. LLM çağrısı transaction dışındadır; içerik ve `content_ready` tek transaction'da yazılır, durum o anda uygun değilse 409. İçerik yalnız değişmeyen brief'e bağlıdır; aynı anda biten segment ve içerik isteğinde satır kilidini son alan kazanır.
+- **Alternatif:** İçeriği arayüzde düzenletip aynı validator'dan geçirmek (ilk plan buydu); sürüm geçmişi tutmak.
+- **Neden:** API sözleşmesinde düzenleme yok; beğenilmeyen içerik yeniden üretilir, kural da öyle (#6). Önceki çıktılar denetim için `llm_calls`'ta durur (#61).
+
+### 66. Backend dondurulmuş API sözleşmesine uyar
+- **Karar:** Kaynak `frontend-flow` dalındaki `docs/api-contract.md`'dir. Uyum için değişenler: geçersiz ya da büyük gövde 413 yerine 400 `invalid_body`; `POST /api/campaigns` gövde sınırı 8 KiB yerine 64 KiB, böylece 2000 karakteri aşan brief 422 `brief_too_long` alır (64 KiB üstü gövde 400); create ve get 504 dönmez, DB hatası ya da istek iptali 500 `internal_error`'dır. `GET /api/campaigns/{id}` tüm alanları her durumda döner; `delivery` onay gelene kadar `null`.
+- **Alternatif:** Sözleşmeyi backend'in eski kodlarına göre genişletmek.
+- **Neden:** Frontend bu sözleşmeye göre yazıldı; tek kaynak olmazsa iki taraf ayrışır. `POST /api/segments/count` sözleşmede yoktur, davranışı değişmedi.
+
+### 67. Smoke script
+- **Karar:** `make smoke` api'yi mock modda ayağa kaldırır ve `scripts/smoke.sh`'ı çalıştırır: create, segment, content ve get adımları sırayla çağrılır, her yanıtın anahtarları birebir ve tipleri sözleşmeye göre `jq` ile kontrol edilir. Sunucu mock modda değilse script ilk adımda durur; bunu olmayan bir kampanyaya bilinmeyen senaryo göndererek anlar, model çağrılmaz. `make verify`'a girmez.
+- **Alternatif:** Aynı kontrolü yalnız Go testinde yapmak; e2e aracı eklemek.
+- **Neden:** Go testleri handler'ı süreç içinde sınar; smoke gerçek container'ı, migration'ı ve compose ayarını da geçer. Docker imajı derlediği için Stop hook'a ağırdır.
