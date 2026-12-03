@@ -152,6 +152,80 @@ func TestRunRefusesNonEmptyDatabase(t *testing.T) {
 	}
 }
 
+func TestResetDeletesCampaignsAndSeedsAgain(t *testing.T) {
+	ctx := context.Background()
+	database := storetest.NewDB(t)
+	oldNow := time.Now().Add(-10 * 24 * time.Hour)
+	newNow := time.Now().UTC().Truncate(time.Second)
+	if _, err := Run(ctx, database.Pool, oldNow); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	var oldID int64
+	if err := database.Pool.QueryRow(ctx, `
+		WITH campaign AS (
+			INSERT INTO campaigns (brief) VALUES ('old') RETURNING id
+		), content AS (
+			INSERT INTO campaign_contents (campaign_id, sms_body, email_subject, email_preheader, email_body)
+			SELECT id, 'a', 'b', 'c', 'd' FROM campaign
+		), call AS (
+			INSERT INTO llm_calls (campaign_id, kind, attempt, model, prompt_version, raw_output, stop_reason,
+			                       validation_errors, passed, error_kind, latency_ms, input_tokens, output_tokens)
+			SELECT id, 'segment', 1, 'm', 'v', '', '', '[]', true, '', 0, 0, 0 FROM campaign
+		), message AS (
+			INSERT INTO messages (campaign_id, channel, user_id, recipient, rendered_body)
+			SELECT id, 'sms', 1, '+905550000000', 'a' FROM campaign
+		)
+		SELECT id FROM campaign`,
+	).Scan(&oldID); err != nil {
+		t.Fatalf("insert campaign: %v", err)
+	}
+
+	stats, err := Reset(ctx, database.Pool, newNow)
+	if err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+	if stats.Users != UserCount || stats.Events == 0 {
+		t.Errorf("stats = %+v, want %d users and some events", stats, UserCount)
+	}
+
+	for _, table := range []string{"campaigns", "campaign_contents", "llm_calls", "messages"} {
+		var rows int64
+		if err := database.Pool.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&rows); err != nil {
+			t.Fatalf("count %s: %v", table, err)
+		}
+		if rows != 0 {
+			t.Errorf("%s has %d rows after reset, want 0", table, rows)
+		}
+	}
+
+	fresh := storetest.NewDB(t)
+	if _, err := Run(ctx, fresh.Pool, newNow); err != nil {
+		t.Fatalf("seed fresh: %v", err)
+	}
+	const newestEvent = "SELECT count(*), max(occurred_at) FROM user_events"
+	var resetCount, freshCount int64
+	var resetNewest, freshNewest time.Time
+	if err := database.Pool.QueryRow(ctx, newestEvent).Scan(&resetCount, &resetNewest); err != nil {
+		t.Fatalf("events after reset: %v", err)
+	}
+	if err := fresh.Pool.QueryRow(ctx, newestEvent).Scan(&freshCount, &freshNewest); err != nil {
+		t.Fatalf("events of a fresh seed: %v", err)
+	}
+	if resetCount != freshCount || !resetNewest.Equal(freshNewest) {
+		t.Errorf("events after reset = %d, newest %s; want those of a fresh seed: %d, newest %s",
+			resetCount, resetNewest, freshCount, freshNewest)
+	}
+
+	var newID int64
+	if err := database.Pool.QueryRow(ctx,
+		"INSERT INTO campaigns (brief) VALUES ('new') RETURNING id").Scan(&newID); err != nil {
+		t.Fatalf("insert campaign after reset: %v", err)
+	}
+	if newID <= oldID {
+		t.Errorf("campaign id after reset = %d, want more than %d: an old address must not open a new campaign", newID, oldID)
+	}
+}
+
 func TestEventOffsetsAvoidWindowBoundaries(t *testing.T) {
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	_, events := generate(now)

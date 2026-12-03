@@ -27,7 +27,7 @@ import (
 	"smart-campaign-composer/backend/internal/store"
 )
 
-const usage = "usage: server <api|migrate [-seed]|seed>"
+const usage = "usage: server <api|migrate [-seed]|seed [-reset]>"
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -61,7 +61,12 @@ func run(ctx context.Context, logger *slog.Logger, args []string) error {
 		}
 		return runMigrate(ctx, logger, databaseURL, *seedIfEmpty)
 	case "seed":
-		return runSeed(ctx, logger, databaseURL)
+		flags := flag.NewFlagSet("seed", flag.ContinueOnError)
+		reset := flags.Bool("reset", false, "delete every campaign, message, user and event first")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		return runSeed(ctx, logger, databaseURL, *reset)
 	default:
 		return fmt.Errorf("unknown command %q; %s", args[0], usage)
 	}
@@ -75,7 +80,7 @@ func runMigrate(ctx context.Context, logger *slog.Logger, databaseURL string, se
 	if !seedIfEmpty {
 		return nil
 	}
-	err := runSeed(ctx, logger, databaseURL)
+	err := runSeed(ctx, logger, databaseURL, false)
 	if errors.Is(err, seed.ErrNotEmpty) {
 		logger.Info("seed skipped, users table is not empty")
 		return nil
@@ -83,14 +88,18 @@ func runMigrate(ctx context.Context, logger *slog.Logger, databaseURL string, se
 	return err
 }
 
-func runSeed(ctx context.Context, logger *slog.Logger, databaseURL string) error {
+func runSeed(ctx context.Context, logger *slog.Logger, databaseURL string, reset bool) error {
 	pool, err := store.Open(ctx, databaseURL)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
 
-	stats, err := seed.Run(ctx, pool, time.Now())
+	seedDatabase := seed.Run
+	if reset {
+		seedDatabase = seed.Reset
+	}
+	stats, err := seedDatabase(ctx, pool, time.Now())
 	if err != nil {
 		return err
 	}

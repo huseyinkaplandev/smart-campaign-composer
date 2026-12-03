@@ -2,7 +2,7 @@ TEST_DB_PORT ?= 5433
 TEST_DATABASE_URL ?= postgres://test:test@localhost:$(TEST_DB_PORT)/test?sslmode=disable
 COMPOSE_TEST = docker compose --profile test
 
-.PHONY: up test smoke e2e verify verify-steps test-db ai-sessions
+.PHONY: up test smoke e2e reset-data verify verify-steps test-db ai-sessions
 
 VERIFY_LOCK = .verify.lock
 
@@ -30,6 +30,12 @@ e2e:
 	docker compose restart web
 	cd e2e && npm ci --include=dev && npx playwright install --only-shell chromium
 	cd e2e && npm run typecheck && npm test
+
+# Deletes every campaign and message of the local database and seeds the users
+# again. There is no undo.
+reset-data:
+	docker compose run --rm --build migrate migrate
+	docker compose run --rm migrate seed -reset
 
 # Uses the local Go and Node toolchains. mkdir is atomic, so a second verify
 # waits here instead of sharing node_modules and the test database. The holder

@@ -49,6 +49,7 @@ Gönderim iki modda da mock provider'a gider; gerçek SMS ya da e-posta çıkmaz
 | `make verify` | Görünmez karakter, repo ve güvenlik testi sayısı kontrolleri, oturum dönüştürücüsünün testleri, gofmt, `go vet`, `go test -race`, frontend typecheck ve testleri, compose config | Docker, Go, Node 24, jq, perl |
 | `make smoke` | Api'yi mock modda başlatır, API akışını sözleşmeye göre dener (#67) | Docker, curl, jq |
 | `make e2e` | Playwright ile brief'ten `completed`'a kadar tam akış, mock modda (#74) | Docker, Node |
+| `make reset-data` | Yerel veritabanındaki bütün kampanyaları ve mesajları siler, kullanıcıları taze seed ile yeniden kurar; geri alınamaz. `make smoke` ve `make e2e` aynı veritabanına kampanya yazar, liste bununla temizlenir | Docker, make |
 | `make test-db` | Yalnız test veritabanını başlatır | Docker, make |
 | `make ai-sessions` | [ai-sessions/](ai-sessions/README.md) klasörünü yerel Claude Code oturumlarından maskeleyerek yeniden üretir; yalnız yazarın makinesinde çalışır | Node 24 |
 
@@ -109,7 +110,7 @@ Panelin görünüşü Insider One'ın herkese açık sitesinden okunan değerler
   Üçte sıfır; önceden konan ölçüt üçte üçtü, varsayılan `claude-haiku-5-5` kaldı. Haiku önceki üç denemede bir kez tuttu (234, 286, 378; brief'ler ve prompt sürümleri aynı değil). Üç deneme kanıt değil, örnektir. İki model de "ekleyip satın almayan" ifadesini "hiç satın almamış" diye okuyabilir; bu 52 kişiyi dışarıda bırakır ve otomatik yakalanmaz. Timeout'un nedeni incelenmedi, Haiku'nun bekçiyle birlikte sonucu ölçülmedi.
 - **Eval yapılmadı** (#29). `make eval` ve sonuç tablosu yok; `make smoke` akışı dener, model kalitesini ölçmez.
 - **Gerçek Safari ve ekran okuyucu denenmedi.**
-- **Seed bir günden eskiyse sayılar 286'nın altında görünebilir.** Taze seed'de aynı kural ilk gün 291 kişi (152, 183) bulur; bu repodaki 286 (150, 179) ölçümleri bir günden eski bir seed'de alındı. Event zamanları seed anına görelidir ve "son 30 gün" penceresi kayar (#39).
+- **Seed bir günden eskiyse sayılar 286'nın altında görünebilir.** Taze seed'de aynı kural ilk gün 291 kişi (152, 183) bulur; bu repodaki 286 (150, 179) ölçümleri bir günden eski bir seed'de alındı. Event zamanları seed anına görelidir ve "son 30 gün" penceresi kayar (#39); `make reset-data` seed'i tazeler.
 - `/metrics` yok (D8) ve `/readyz` yalnız veritabanını kontrol eder; #18 daha genişini ister. D8 ve D9 (bağımsız review) [docs/plan.md](docs/plan.md)'de bekliyor.
 - Kimlik doğrulama yok, tek kullanıcı varsayılır (#20). Onaylanan gönderim iptal edilemez ya da duraklatılamaz (#17); onaydan sonra geri çekilen izin kuyruktaki mesajı durdurmaz (#69).
 - Worker at-least-once'tır; çift gönderimi provider'ın `Idempotency-Key` kontrolü engeller (#70). Mock provider anahtarları bellekte tutar ve restart'ta unutur, 429 üretmez (#72).

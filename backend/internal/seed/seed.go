@@ -60,9 +60,7 @@ type event struct {
 // Run seeds the database relative to now. It fails with ErrNotEmpty if users
 // already exist, so it never mixes generated data with existing data.
 func Run(ctx context.Context, pool *pgxpool.Pool, now time.Time) (Stats, error) {
-	users, events := generate(now)
-
-	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+	return run(ctx, pool, now, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE"); err != nil {
 			return fmt.Errorf("lock users: %w", err)
 		}
@@ -72,6 +70,30 @@ func Run(ctx context.Context, pool *pgxpool.Pool, now time.Time) (Stats, error) 
 		}
 		if existing > 0 {
 			return ErrNotEmpty
+		}
+		return nil
+	})
+}
+
+// Reset deletes every campaign, message, user and event and seeds again
+// relative to now, in one transaction. Campaign ids are not restarted, so the
+// address of a deleted campaign never opens a new one.
+func Reset(ctx context.Context, pool *pgxpool.Pool, now time.Time) (Stats, error) {
+	return run(ctx, pool, now, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx,
+			"TRUNCATE messages, campaign_contents, llm_calls, campaigns, user_events, users"); err != nil {
+			return fmt.Errorf("delete all rows: %w", err)
+		}
+		return nil
+	})
+}
+
+func run(ctx context.Context, pool *pgxpool.Pool, now time.Time, prepare func(pgx.Tx) error) (Stats, error) {
+	users, events := generate(now)
+
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if err := prepare(tx); err != nil {
+			return err
 		}
 
 		if _, err := tx.CopyFrom(ctx, pgx.Identifier{"users"},

@@ -13,7 +13,7 @@ Kararların gerekçesi `DECISIONS.md`'de; bu dosya sistemin nasıl kurulduğunu 
 | `mock-provider` | `POST /sms`, `POST /email`. Env ile ayarlanan hata oranı ve gecikme. `Idempotency-Key` ile dedupe. `GET /received` ile aldıklarını döner. Host'a port açmaz (DECISIONS #72) |
 | `web` | Vue build'i nginx ile servis edilir; `/api` proxy'lenir |
 
-- `api` ve `migrate` aynı Go binary'sinin subcommand'larıdır: `server api|migrate|seed`. `mock-provider` ayrı binary, aynı imaj.
+- `api` ve `migrate` aynı Go binary'sinin subcommand'larıdır: `server api|migrate|seed`. `seed -reset` (`make reset-data`) kampanyaları ve mesajları silip seed'i tek transaction'da yeniler. `mock-provider` ayrı binary, aynı imaj.
 - LLM bir servis değil, süreç içi bir interface: `claude` ve `mock` implementasyonları.
 
 ## Veri modeli
