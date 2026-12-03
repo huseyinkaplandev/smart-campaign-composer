@@ -134,6 +134,27 @@ describe('Escape', () => {
   });
 });
 
+describe('sample data chip', () => {
+  const TEXT =
+    'Bu modda brief okunmaz, hep aynı örnek kural ve içerik gelir. Gerçek üretim için anahtar gerekir.';
+
+  it('describes itself to a screen reader while it has the focus', async () => {
+    wrapper.unmount();
+    vi.spyOn(api, 'getMode').mockResolvedValue({ llm_mode: 'mock' });
+    wrapper = mount(App, { props: { api, apiMode: 'http' }, attachTo: document.body });
+    await settle();
+    const chip = wrapper.get('.mock-chip [role="button"]');
+    expect(chip.attributes('tabindex')).toBe('0');
+    await chip.trigger('focus');
+    await settle(0);
+    const description = chip.attributes('aria-describedby') ?? '';
+    expect(document.getElementById(description)?.textContent).toContain(TEXT);
+    await chip.trigger('keydown', { key: 'Escape' });
+    await settle(0);
+    expect(chip.attributes('aria-describedby')).toBeUndefined();
+  });
+});
+
 describe('announcements', () => {
   it('announces the progress and then the next step', async () => {
     await submitBrief('kitle');

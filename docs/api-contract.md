@@ -64,7 +64,7 @@ Sözleşmenin ilk metni şu konularda boş ya da kararlarla çelişkiliydi; ekle
 - `email.preheader` (DECISIONS #13).
 - `failed` durumunun tanımı ve `delivery` sayılarının toplamı.
 - `GET /api/campaigns/recent` (DECISIONS #77): geçmiş kampanya listesi. Liste yolu `GET /api/campaigns` değildir; o yol yalnız POST kabul eder ve testle 405'e sabittir.
-- `GET /api/mode` (DECISIONS #77): arayüz mock modu kalıcı bir notla gösterir; yanıt alınamazsa not gösterilmez.
+- `GET /api/mode` (DECISIONS #77): arayüz mock modu "Örnek veri" chip'iyle gösterir; yanıt alınamazsa chip gösterilmez.
 - `timeout`: model zaman aşımı her yerde 504'tür; modelin kendi zaman aşımı yanıtı (`timeout_error`) da buna girer. Arayüz yine koda bakar, çünkü proxy'nin 504'ü bu gövdeyi taşımaz.
 - `invalid_body`: gövde sınırı (DECISIONS #66). Proxy'nin kendi 413 yanıtı da arayüzde bu hata olarak gösterilir.
 - İçerik şablondur (DECISIONS #12): arayüz yer tutucuları örnek bir alıcıyla gösterir, karakteri şablondan sayar. Backend ise sınırı fallback değerleriyle doldurulmuş metne uygular.

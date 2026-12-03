@@ -460,25 +460,26 @@ describe('errors', () => {
 });
 
 describe('model mode', () => {
-  const NOTE = 'Örnek mod: sabit cevap döner, gerçek üretim için anahtar gerekir.';
 
-  it('shows a permanent note in mock mode', async () => {
+  it('shows a chip beside the product name in mock mode', async () => {
     api.getMode.mockResolvedValue({ llm_mode: 'mock' });
     wrapper = mount(App, { props: { api, apiMode: 'http' } });
     await flushPromises();
-    expect(wrapper.get('.topbar').text()).toContain(NOTE);
+    expect(wrapper.get('.brand .mock-chip [role="button"]').text()).toContain('Örnek veri');
   });
 
-  it('shows no note in claude mode', async () => {
+  it('shows no chip in claude mode', async () => {
     await flushPromises();
-    expect(wrapper.text()).not.toContain('Örnek mod');
+    expect(wrapper.find('.mock-chip').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Örnek veri');
   });
 
-  it('shows no note while the mode is unknown', async () => {
+  it('shows no chip while the mode is unknown', async () => {
     api.getMode.mockRejectedValue(new TransportError('network'));
     wrapper = mount(App, { props: { api, apiMode: 'http' } });
     await flushPromises();
-    expect(wrapper.text()).not.toContain('Örnek mod');
+    expect(wrapper.find('.mock-chip').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Örnek veri');
   });
 });
 

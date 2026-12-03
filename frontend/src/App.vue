@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useEventListener, useMediaQuery } from '@vueuse/core';
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { ApiMode } from './api';
 import type { CampaignApi, CampaignStatus } from './api/contract';
@@ -472,9 +473,14 @@ function resolveFailure(resolution: FailureResolution) {
         <span class="mark"><AppIcon name="paper-plane-tilt" size="md" /></span>
         <div class="title">
           <h1>Smart Campaign Composer</h1>
-          <p v-if="isMockModel" class="mock-note" role="note">
-            Örnek mod: sabit cevap döner, gerçek üretim için anahtar gerekir.
-          </p>
+          <InfoHint
+            v-if="isMockModel"
+            class="mock-chip"
+            label="Örnek veri"
+            text="Bu modda brief okunmaz, hep aynı örnek kural ve içerik gelir. Gerçek üretim için anahtar gerekir."
+          >
+            <Badge variant="secondary" aria-hidden="true">Örnek veri</Badge>
+          </InfoHint>
         </div>
       </div>
       <Button
@@ -667,10 +673,9 @@ h1 {
 
 .title {
   display: flex;
-  flex: 1;
-  gap: 4px 16px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   align-items: center;
-  justify-content: space-between;
   min-width: 0;
 }
 
@@ -685,14 +690,15 @@ h1 {
   color: #fff;
 }
 
-.mock-note {
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: var(--panel-warning-surface);
-  color: var(--panel-warning);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  line-height: 1.25;
+/* As wide as the chip; the touch target stays 44px high. */
+.mock-chip :deep(.trigger) {
+  width: auto;
+  margin: -12px 0;
+  border-radius: 12px;
+}
+
+.mock-chip :deep(.trigger:focus-visible) {
+  outline-offset: -10px;
 }
 
 .new-campaign {
@@ -764,18 +770,6 @@ h1 {
 
   .topbar {
     padding-left: max(12px, env(safe-area-inset-left));
-  }
-
-  .title {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .mock-note {
-    padding: 0;
-    background: none;
-    font-size: 0.75rem;
-    text-wrap: balance;
   }
 
   .content {

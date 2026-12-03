@@ -36,7 +36,7 @@ Mock modda taze seed'de kitle 291 kişi, SMS 152, e-posta 183 çıkar; seed eski
 | Hata senaryoları | `LLM_MOCK_SCENARIO` ya da istek başına `X-LLM-Mock-Scenario` header'ı | Header okunmaz |
 | Anahtar yoksa | Çalışır | Süreç açık bir hata ile başlamaz, sessizce mock'a düşmez (#60) |
 
-Mock modda sayfanın üstünde kalıcı bir not durur: kural ve metinler brief'ten üretilmez, gerçek üretim için anahtar gerekir. Arayüz modu `GET /api/mode`'dan okur. "Yeniden üret" sıradaki hazır metni getirir; kural ve sayılar aynı kalır. Mock cevap, ilerleme durumu görünsün diye bir saniye bekler (`LLM_MOCK_DELAY`; smoke ve e2e'de sıfır).
+Mock modda ürün adının yanında "Örnek veri" chip'i durur; üzerine gelince ya da odaklanınca brief'in okunmadığını, hep aynı örnek kural ve içeriğin geldiğini ve gerçek üretim için anahtar gerektiğini söyler. Arayüz modu `GET /api/mode`'dan okur. "Yeniden üret" sıradaki hazır metni getirir; kural ve sayılar aynı kalır. Mock cevap, ilerleme durumu görünsün diye bir saniye bekler (`LLM_MOCK_DELAY`; smoke ve e2e'de sıfır).
 
 Gönderim iki modda da mock provider'a gider; gerçek SMS ya da e-posta çıkmaz. Anahtarı yalnız `api` container'ı alır. Ayarlar [.env.example](.env.example) içinde açıklanır.
 

@@ -27,7 +27,7 @@ async function measure(page: Page) {
   }));
 }
 
-test('mock mode: a permanent note, visible progress and new texts', async ({ page }) => {
+test('mock mode: a sample data chip, visible progress and new texts', async ({ page }) => {
   const audience = step(page, 'audience');
   const content = step(page, 'content');
   const audienceNumbers = audience.locator('dd.metric__value');
@@ -39,7 +39,18 @@ test('mock mode: a permanent note, visible progress and new texts', async ({ pag
   ]) {
     await page.setViewportSize({ width, height });
     await submitBrief(page);
-    await expect(page.getByRole('note')).toContainText('Örnek mod');
+    const chip = page.getByRole('button', { name: 'Örnek veri' });
+    const explanation = page.getByRole('tooltip');
+    await chip.hover();
+    await expect(explanation).toContainText('Bu modda brief okunmaz');
+    await page.mouse.move(0, height - 1);
+    await expect(explanation).toBeHidden();
+    await chip.focus();
+    await expect(chip).toHaveAccessibleDescription(
+      'Bu modda brief okunmaz, hep aynı örnek kural ve içerik gelir. Gerçek üretim için anahtar gerekir.'
+    );
+    await chip.press('Escape');
+    await expect(explanation).toBeHidden();
 
     // The first generation.
     const generate = content.getByRole('button', { name: 'İçerik üret', exact: true });
