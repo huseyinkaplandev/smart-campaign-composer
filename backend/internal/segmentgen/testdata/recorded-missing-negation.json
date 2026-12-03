@@ -1,0 +1,8 @@
+{
+  "brief": "İstanbul'da son 30 günde sepetine ürün ekleyip satın almayan kullanıcılara, sepetlerini tamamlamaları için ücretsiz kargo fırsatını duyuran samimi bir kampanya hazırla.",
+  "model": "claude-haiku-5-5",
+  "stop_reason": "end_turn",
+  "input_tokens": 3593,
+  "output_tokens": 84,
+  "raw_output": "{\"outcome\":\"rule\",\"rule\":{\"all\":[{\"attribute\":\"city\",\"op\":\"eq\",\"value\":\"İstanbul\"},{\"event\":\"add_to_cart\",\"op\":\"occurred\",\"within_days\":30}]},\"unsupported_criteria\":[]}"
+}

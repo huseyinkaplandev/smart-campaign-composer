@@ -140,7 +140,7 @@ func (g *Generator) Generate(ctx context.Context, campaignID int64, brief string
 		Effort:          "low",
 		DisableThinking: true,
 	}
-	result, previous, err := g.attempt(ctx, campaignID, 1, PromptVersion, request, cities)
+	result, previous, err := g.attempt(ctx, campaignID, 1, PromptVersion, brief, request, cities)
 	var invalid *ErrInvalid
 	if !errors.As(err, &invalid) {
 		return result, err
@@ -150,13 +150,13 @@ func (g *Generator) Generate(ctx context.Context, campaignID int64, brief string
 	request.Model = g.config.RepairModel
 	request.DisableThinking = false
 	request.User = repairMessage(brief, previous, invalid.Errors)
-	result, _, err = g.attempt(ctx, campaignID, MaxCalls, RepairPromptVersion, request, cities)
+	result, _, err = g.attempt(ctx, campaignID, MaxCalls, RepairPromptVersion, brief, request, cities)
 	return result, err
 }
 
 // attempt makes one call, validates the answer, logs and records it. It also
 // returns the answer's text for the repair prompt.
-func (g *Generator) attempt(ctx context.Context, campaignID int64, number int, promptVersion string,
+func (g *Generator) attempt(ctx context.Context, campaignID int64, number int, promptVersion, brief string,
 	request llm.Request, cities []string) (Result, string, error) {
 	started := time.Now()
 	response, err := g.client.Complete(ctx, request)
@@ -166,7 +166,7 @@ func (g *Generator) attempt(ctx context.Context, campaignID int64, number int, p
 	if err != nil {
 		err = clientError(err)
 	} else {
-		result, err = evaluate(response, cities)
+		result, err = evaluate(response, brief, cities)
 	}
 	g.logAttempt(ctx, campaignID, number, request.Model, response.StopReason, err, latency)
 
@@ -197,7 +197,7 @@ func (g *Generator) attempt(ctx context.Context, campaignID int64, number int, p
 
 // evaluate checks the stop reason first: the text may violate the schema when
 // the model refused or was cut off.
-func evaluate(response llm.Response, cities []string) (Result, error) {
+func evaluate(response llm.Response, brief string, cities []string) (Result, error) {
 	switch response.StopReason {
 	case llm.StopRefusal:
 		return Result{}, ErrRefusal
@@ -210,6 +210,9 @@ func evaluate(response llm.Response, cities []string) (Result, error) {
 	}
 	if proposal.outcome != segment.OutcomeRule {
 		return Result{}, &ErrNeedsCriteria{Reason: proposal.outcome, UnsupportedCriteria: proposal.criteria}
+	}
+	if problems := missingNegation(brief, proposal); len(problems) > 0 {
+		return Result{}, &ErrInvalid{Errors: problems}
 	}
 	return Result{Rule: proposal.rule, RawRule: proposal.rawRule, UnsupportedCriteria: proposal.criteria}, nil
 }

@@ -6,9 +6,27 @@
 // this package; every user value becomes a bound parameter.
 package segment
 
+import "slices"
+
 // Rule is a validated segment rule. Only Parse produces a non-empty Rule.
 type Rule struct {
 	root *group
+}
+
+// ExcludesByEvent reports whether the rule has a not_occurred or an
+// occurred_without_later condition at any depth.
+func (r Rule) ExcludesByEvent() bool {
+	return r.root != nil && excludesByEvent(r.root)
+}
+
+func excludesByEvent(n node) bool {
+	switch n := n.(type) {
+	case *group:
+		return slices.ContainsFunc(n.children, excludesByEvent)
+	case *eventCondition:
+		return n.operator == operatorNotOccurred || n.operator == operatorOccurredWithoutLater
+	}
+	return false
 }
 
 type node interface {

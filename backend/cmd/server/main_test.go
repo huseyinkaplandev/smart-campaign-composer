@@ -48,7 +48,7 @@ func post(handler http.Handler, target, body string, headers map[string]string) 
 func createCampaign(t *testing.T, handler http.Handler) int64 {
 	t.Helper()
 	body, err := json.Marshal(map[string]string{
-		"brief": "İstanbul'da son 30 günde sepete ürün ekleyip alışveriş yapmayan kullanıcılara kampanya gönder.",
+		"brief": "İstanbul'da son 30 günde sepete ürün ekleyen kullanıcılara kampanya gönder.",
 	})
 	if err != nil {
 		t.Fatalf("encode brief: %v", err)

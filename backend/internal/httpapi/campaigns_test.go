@@ -291,7 +291,7 @@ func TestSegmentGenerationWithTheValidMockScenarioMatchesTheReferenceQuery(t *te
 
 func TestSegmentGenerationRegeneratesFromAudienceReady(t *testing.T) {
 	database := seededDatabase(t)
-	id := insertCampaign(t, database.Pool, sampleBrief)
+	id := insertCampaign(t, database.Pool, "Ankara ve İzmir'deki kullanıcılara kampanya gönder.")
 	secondRule := `{"any": [{"attribute": "city", "op": "in", "values": ["Ankara", "İzmir"]}]}`
 	client := mock.Scripted(
 		scriptedAnswer(proposalText(segment.OutcomeRule, sampleBriefRule, "birinci kriter")),
