@@ -21,8 +21,8 @@ import (
 // PromptVersion identifies the first prompt, RepairPromptVersion the repair
 // prompt.
 const (
-	PromptVersion       = "segment-v1"
-	RepairPromptVersion = "segment-repair-v1"
+	PromptVersion       = "segment-v2"
+	RepairPromptVersion = "segment-repair-v2"
 )
 
 // Budget bounds one Generate call, repair included. The request handler allows

@@ -474,7 +474,15 @@ Brief: "İstanbul'da son 30 günde sepete ürün ekleyip alışveriş yapmayan k
 
 - `claude-haiku-5-5`, `end_turn`, 1948 ms, 3209 input / 108 output token. Doğrulamadan ilk çağrıda geçti; repair çalışmadı. HTTP 200, `audience_ready`.
 - Kural: `city eq İstanbul` ve `add_to_cart occurred 30` ve `purchase not_occurred 30`. Sayılar: 234 eşleşen, 120 SMS, 157 email.
-- **Açık sorun:** bu #4'ün reddedilen alternatifidir. #4'e göre doğru kural `add_to_cart occurred_without_later purchase 30`; aynı veride 286 / 150 / 179. Model 52 kişiyi dışarıda bıraktı (30 gün içinde sepete eklemeden önce alışveriş yapmış olanlar). Validator bunu göremez: kural geçerli, anlamı yanlış. Prompt bu oturumda değiştirilmedi; eval oturumunda ele alınır.
+- **Açık sorun:** bu #4'ün reddedilen alternatifidir. #4'e göre doğru kural `add_to_cart occurred_without_later purchase 30`; aynı veride 286 / 150 / 179. Model 52 kişiyi dışarıda bıraktı (30 gün içinde sepete eklemeden önce alışveriş yapmış olanlar). Validator bunu göremez: kural geçerli, anlamı yanlış. İlk denemede prompt değiştirilmedi.
+
+### Örnek brief, prompt `segment-v2` (2026-12-03, tek çağrı, SDK retry 0)
+
+Eval oturumu olmayacak (kullanıcı kararı), bu yüzden prompt burada değişti: `PromptRules`'a `not_occurred` ve `occurred_without_later` karşılaştırması ve çalışılmış örnek eklendi. DSL'de yalnız iki olay olduğundan örnek whitelist dışı bir çiftle (kitap ödünç alma ve iade) yazıldı; prompt bu adların geçersiz olduğunu söyler, şema enum'u zaten izin vermez.
+
+- `claude-haiku-5-5`, `end_turn`, 2221 ms, 3558 input / 133 output token. Repair çalışmadı. HTTP 200.
+- Kural: `city eq İstanbul` ve `add_to_cart occurred_without_later purchase 30`. Sayılar 286 / 150 / 179; referansla aynı. **Bir denemede bir tuttu**; bu, sorunun çözüldüğünü göstermez.
+- Açık: `unsupported_criteria`'ya kriter olmayan bir madde geldi: "Kampanya gönderimi (mesaj içeriği ve kanal, kitle kuralı değil)". Önceki denemede liste boştu. Prompt'a bunun için dokunulmadı.
 
 ### 2.6 Parça 2 dokümanları, kararları, reviewer
 

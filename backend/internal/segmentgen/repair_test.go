@@ -120,12 +120,12 @@ func TestGenerateRepairsAnInvalidAnswerOnce(t *testing.T) {
 	}
 	want := []callRow{
 		{
-			CampaignID: 42, Kind: "segment", Attempt: 1, Model: modelUnderTest, PromptVersion: "segment-v1",
+			CampaignID: 42, Kind: "segment", Attempt: 1, Model: modelUnderTest, PromptVersion: "segment-v2",
 			RawOutput: rejected, StopReason: "end_turn", Errors: calls[0].Errors, Passed: false,
 			ErrorKind: "segment_invalid", InputTokens: 101, OutputTokens: 11,
 		},
 		{
-			CampaignID: 42, Kind: "segment", Attempt: 2, Model: repairModelUnderTest, PromptVersion: "segment-repair-v1",
+			CampaignID: 42, Kind: "segment", Attempt: 2, Model: repairModelUnderTest, PromptVersion: "segment-repair-v2",
 			RawOutput: corrected, StopReason: "end_turn", Errors: []segment.Error{}, Passed: true,
 			ErrorKind: "", InputTokens: 202, OutputTokens: 22,
 		},
@@ -223,7 +223,7 @@ func TestGenerateRecordsCallsThatAreNotRepaired(t *testing.T) {
 			_, _ = generate(t, database.Pool, client, sampleBrief)
 			requireSingleCall(t, client)
 			want := []callRow{{
-				CampaignID: 42, Kind: "segment", Attempt: 1, Model: modelUnderTest, PromptVersion: "segment-v1",
+				CampaignID: 42, Kind: "segment", Attempt: 1, Model: modelUnderTest, PromptVersion: "segment-v2",
 				RawOutput: test.response.Response.Text, StopReason: test.response.Response.StopReason,
 				Errors: []segment.Error{}, Passed: test.wantPassed, ErrorKind: test.wantErrorKind,
 			}}

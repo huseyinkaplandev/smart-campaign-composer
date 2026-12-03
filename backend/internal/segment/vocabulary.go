@@ -261,6 +261,21 @@ func PromptRules(cities []string) string {
 		joinQuoted(vocabulary.LaterEventOperators))
 	line("Events: %s.", joinQuoted(vocabulary.Events))
 	line("")
+	line("Choosing between not_occurred and occurred_without_later:")
+	line("- The brief describes users who did A and then did not do B (\"A yapıp B yapmayan\"):" +
+		" one occurred_without_later condition with event A and later_event B." +
+		" Only a B after the A excludes the user; a B before the A does not." +
+		" Do not write it as occurred A plus not_occurred B: that wrongly drops users whose B came before the A.")
+	line("- The brief describes users who did not do B at all (\"hiç B yapmayan\"):" +
+		" a not_occurred condition. Any B in the period excludes the user, whatever else the user did." +
+		" Do not write it as occurred_without_later: that wrongly keeps users whose B came before the A.")
+	line("Worked example from another system. Its event names do not exist here; never use them:")
+	line("- \"users who borrowed a book in the last 14 days and did not return it\":" +
+		" {\"event\": \"borrow_book\", \"op\": \"occurred_without_later\"," +
+		" \"later_event\": \"return_book\", \"within_days\": 14}")
+	line("- \"users who returned no book at all in the last 14 days\":" +
+		" {\"event\": \"return_book\", \"op\": \"not_occurred\", \"within_days\": 14}")
+	line("")
 	line("Limits:")
 	line("- within_days is a whole number from %d to %d.", MinDays, MaxDays)
 	line("- At most %d conditions in the whole rule.", MaxConditions)
