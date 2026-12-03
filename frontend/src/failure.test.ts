@@ -92,7 +92,6 @@ const ISSUE_CODES = [
   'invalid_utf8',
   'invalid_value',
   'missing_key',
-  'negation_missing',
   'out_of_range',
   'outcome_mismatch',
   'root_not_group',

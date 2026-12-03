@@ -116,8 +116,10 @@ func New(pool *pgxpool.Pool, client llm.Client, config Config, logger *slog.Logg
 }
 
 // Generate asks the model and validates its answer. An invalid answer gets one
-// repair call with the repair model; no other failure does. Every call is
-// written to llm_calls, and an answer whose row cannot be written is not used.
+// repair call with the repair model; no other failure does. A repaired answer
+// that only the negation guard rejects is accepted with NegationWarning in
+// UnsupportedCriteria. Every call is written to llm_calls, and an answer whose
+// row cannot be written is not used.
 func (g *Generator) Generate(ctx context.Context, campaignID int64, brief string) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, Budget)
 	defer cancel()
@@ -163,10 +165,22 @@ func (g *Generator) attempt(ctx context.Context, campaignID int64, number int, p
 	latency := time.Since(started)
 
 	var result Result
+	var guardProblems []segment.Error
 	if err != nil {
 		err = clientError(err)
 	} else {
-		result, err = evaluate(response, brief, cities)
+		result, err = evaluate(response, cities)
+	}
+	if err == nil {
+		guardProblems = missingNegation(brief, result)
+	}
+	switch {
+	case len(guardProblems) == 0:
+	case number < MaxCalls:
+		result, err = Result{}, &ErrInvalid{Errors: guardProblems}
+	default:
+		// The guard asks for a repair but never blocks the user (DECISIONS #75).
+		result.UnsupportedCriteria = append(result.UnsupportedCriteria, NegationWarning)
 	}
 	g.logAttempt(ctx, campaignID, number, request.Model, response.StopReason, err, latency)
 
@@ -183,6 +197,10 @@ func (g *Generator) attempt(ctx context.Context, campaignID int64, number int, p
 		InputTokens:   response.InputTokens,
 		OutputTokens:  response.OutputTokens,
 	}
+	if len(guardProblems) > 0 {
+		// Stays on a row that passed with the warning.
+		call.ValidationErrors = guardProblems
+	}
 	var invalid *ErrInvalid
 	var needsCriteria *ErrNeedsCriteria
 	if errors.As(err, &invalid) {
@@ -197,7 +215,7 @@ func (g *Generator) attempt(ctx context.Context, campaignID int64, number int, p
 
 // evaluate checks the stop reason first: the text may violate the schema when
 // the model refused or was cut off.
-func evaluate(response llm.Response, brief string, cities []string) (Result, error) {
+func evaluate(response llm.Response, cities []string) (Result, error) {
 	switch response.StopReason {
 	case llm.StopRefusal:
 		return Result{}, ErrRefusal
@@ -210,9 +228,6 @@ func evaluate(response llm.Response, brief string, cities []string) (Result, err
 	}
 	if proposal.outcome != segment.OutcomeRule {
 		return Result{}, &ErrNeedsCriteria{Reason: proposal.outcome, UnsupportedCriteria: proposal.criteria}
-	}
-	if problems := missingNegation(brief, proposal); len(problems) > 0 {
-		return Result{}, &ErrInvalid{Errors: problems}
 	}
 	return Result{Rule: proposal.rule, RawRule: proposal.rawRule, UnsupportedCriteria: proposal.criteria}, nil
 }

@@ -9,7 +9,8 @@ import (
 )
 
 // CodeNegationMissing means the brief has a negative expression but the rule
-// excludes nobody by event and unsupported_criteria is empty.
+// excludes nobody by event and unsupported_criteria is empty. It reaches the
+// repair prompt and llm_calls, never the API.
 const CodeNegationMissing = "negation_missing"
 
 // negativeExpression matches a folded Turkish brief. The verb suffixes need a
@@ -18,13 +19,17 @@ const CodeNegationMissing = "negation_missing"
 var negativeExpression = regexp.MustCompile(
 	`\b(?:hic|hicbir\w*|degil\w*)\b|\B(?:mayan|meyen|mayip|meyip|mamis|memis|madi|medi|m[iu]yor)`)
 
+// NegationWarning is what the user reads next to a rule that only the guard
+// rejected.
+const NegationWarning = "Brief'teki olumsuzluk kurala yansımamış olabilir."
+
 var foldTurkish = strings.NewReplacer("ı", "i", "ş", "s", "ç", "c", "ğ", "g", "ö", "o", "ü", "u")
 
 // missingNegation is a coarse check of the meaning (DECISIONS #75): it reports
-// a brief with a negative expression whose proposal mentions no negation. It
+// a brief with a negative expression whose result mentions no negation. It
 // does not know which condition the negation belongs to.
-func missingNegation(brief string, proposal parsedProposal) []segment.Error {
-	if len(proposal.criteria) > 0 || proposal.rule.ExcludesByEvent() || !negativeExpression.MatchString(fold(brief)) {
+func missingNegation(brief string, result Result) []segment.Error {
+	if len(result.UnsupportedCriteria) > 0 || result.Rule.ExcludesByEvent() || !negativeExpression.MatchString(fold(brief)) {
 		return nil
 	}
 	return []segment.Error{{

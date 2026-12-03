@@ -42,7 +42,6 @@ const ISSUE_MESSAGES = new Map([
   ['invalid_utf8', 'Metin geçerli UTF-8 değil.'],
   ['invalid_value', 'Değer geçersiz.'],
   ['missing_key', 'Zorunlu bir alan eksik.'],
-  ['negation_missing', 'Brief\'teki olumsuz ifade ("almayan", "hiç" gibi) kuralda karşılık bulmadı.'],
   ['out_of_range', 'Değer izin verilen aralığın dışında.'],
   ['outcome_mismatch', 'Sonuç ile kural birbiriyle uyuşmuyor.'],
   ['root_not_group', 'Kural bir koşul grubuyla başlamıyor.'],

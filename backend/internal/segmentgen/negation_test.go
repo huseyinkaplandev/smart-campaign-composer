@@ -22,6 +22,7 @@ const (
   {"event": "purchase", "op": "not_occurred", "within_days": 30}]}`
 
 	negationMissingError = "proposal.rule " + segmentgen.CodeNegationMissing
+	negationWarning      = "Brief'teki olumsuzluk kurala yansımamış olabilir."
 )
 
 // recordedAnswer is a real answer of the model that left out a negation
@@ -124,24 +125,73 @@ func TestGenerateRepairMessageSaysWhatNegationIsMissing(t *testing.T) {
 	}
 }
 
-func TestGenerateReturnsInvalidWhenTheRepairKeepsTheNegationOut(t *testing.T) {
+func TestGenerateAcceptsARepairThatOnlyTheGuardRejectsWithAWarning(t *testing.T) {
 	database := databaseWithCities(t, "İstanbul")
 	recorded := loadRecordedAnswer(t)
 	client := scriptedTwice(recorded.RawOutput)
 
 	result, err := generate(t, database.Pool, client, recorded.Brief)
-	errs := requireInvalid(t, err)
-	if got := pathCodes(errs); !reflect.DeepEqual(got, []string{negationMissingError}) {
-		t.Fatalf("errors = %q, want exactly %q", got, negationMissingError)
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
 	}
-	if len(result.RawRule) != 0 {
-		t.Fatalf("RawRule = %s, want an empty result", result.RawRule)
+	requireRepairCall(t, client)
+	if !jsonEqual(t, result.RawRule, recordedRule(t, recorded)) {
+		t.Fatalf("RawRule = %s, want the repaired rule unchanged", result.RawRule)
+	}
+	if want := []string{negationWarning}; !reflect.DeepEqual(result.UnsupportedCriteria, want) {
+		t.Fatalf("UnsupportedCriteria = %q, want %q", result.UnsupportedCriteria, want)
+	}
+
+	calls := readCalls(t, database.Pool)
+	if len(calls) != 2 {
+		t.Fatalf("llm_calls has %d rows, want 2", len(calls))
+	}
+	if first := calls[0]; first.Passed || first.ErrorKind != "segment_invalid" {
+		t.Errorf("attempt 1 = %+v, want a failed segment_invalid row", first)
+	}
+	second := calls[1]
+	if second.Attempt != 2 || !second.Passed || second.ErrorKind != "" || second.RawOutput != recorded.RawOutput {
+		t.Errorf("attempt 2 = %+v, want a passed row of the model's own text", second)
+	}
+	if got := pathCodes(second.Errors); !reflect.DeepEqual(got, []string{negationMissingError}) {
+		t.Errorf("attempt 2 errors = %q, want %q kept for the record", got, negationMissingError)
+	}
+}
+
+func TestGenerateStillRejectsARepairWithARealValidationError(t *testing.T) {
+	database := databaseWithCities(t, "İstanbul")
+	recorded := loadRecordedAnswer(t)
+	unknownCity := strings.ReplaceAll(recorded.RawOutput, "İstanbul", "Atlantis")
+	client := mock.Scripted(answer(recorded.RawOutput), answer(unknownCity))
+
+	result, err := generate(t, database.Pool, client, recorded.Brief)
+	errs := requireInvalid(t, err)
+	want := []string{"$.all[0].value " + segment.CodeUnknownCity}
+	if got := pathCodes(errs); !reflect.DeepEqual(got, want) {
+		t.Fatalf("errors = %q, want only %q", got, want)
+	}
+	if len(result.RawRule) != 0 || len(result.UnsupportedCriteria) != 0 {
+		t.Fatalf("result = %+v, want an empty result", result)
 	}
 	requireRepairCall(t, client)
 
 	calls := readCalls(t, database.Pool)
-	if len(calls) != 2 || calls[1].Attempt != 2 || calls[1].Passed || calls[1].ErrorKind != "segment_invalid" {
+	if len(calls) != 2 || calls[1].Passed || calls[1].ErrorKind != "segment_invalid" {
 		t.Fatalf("llm_calls = %+v, want two rows, the second a failed segment_invalid", calls)
+	}
+}
+
+func TestGenerateDoesNotWarnAfterARepairThatFixesTheNegation(t *testing.T) {
+	database := databaseWithCities(t, "İstanbul")
+	recorded := loadRecordedAnswer(t)
+	client := mock.Scripted(answer("not JSON"), answer(proposalText(segment.OutcomeRule, sampleRule)))
+
+	result, err := generate(t, database.Pool, client, recorded.Brief)
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	if result.UnsupportedCriteria == nil || len(result.UnsupportedCriteria) != 0 {
+		t.Fatalf("UnsupportedCriteria = %#v, want a non-nil empty slice", result.UnsupportedCriteria)
 	}
 }
 
@@ -174,12 +224,17 @@ func TestGenerateDetectsANegativeBrief(t *testing.T) {
 		t.Run(brief, func(t *testing.T) {
 			client := scriptedTwice(proposalText(segment.OutcomeRule, onlyOccurredRule))
 
-			_, err := generate(t, database.Pool, client, brief)
-			errs := requireInvalid(t, err)
-			if got := pathCodes(errs); !reflect.DeepEqual(got, []string{negationMissingError}) {
-				t.Fatalf("errors = %q, want exactly %q", got, negationMissingError)
+			result, err := generate(t, database.Pool, client, brief)
+			if err != nil {
+				t.Fatalf("Generate: %v", err)
 			}
-			requireRepairCall(t, client)
+			_, repair := requireRepairCall(t, client)
+			if !strings.Contains(repair.User, "- "+negationMissingError+": ") {
+				t.Fatalf("repair message does not report %q:\n%s", negationMissingError, repair.User)
+			}
+			if want := []string{negationWarning}; !reflect.DeepEqual(result.UnsupportedCriteria, want) {
+				t.Fatalf("UnsupportedCriteria = %q, want %q", result.UnsupportedCriteria, want)
+			}
 		})
 	}
 }

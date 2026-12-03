@@ -289,6 +289,57 @@ func TestSegmentGenerationWithTheValidMockScenarioMatchesTheReferenceQuery(t *te
 	}
 }
 
+func TestSegmentGenerationWarnsWhenOnlyTheNegationGuardRejectsTheRepair(t *testing.T) {
+	const (
+		rule    = `{"all": [{"attribute": "city", "op": "eq", "value": "İstanbul"}]}`
+		unknown = `{"all": [{"attribute": "city", "op": "eq", "value": "Atlantis"}]}`
+		warning = "Brief'teki olumsuzluk kurala yansımamış olabilir."
+	)
+	database := seededDatabase(t)
+
+	t.Run("only the guard", func(t *testing.T) {
+		id := insertCampaign(t, database.Pool, sampleBrief)
+		text := proposalText(segment.OutcomeRule, rule)
+		client := mock.Scripted(scriptedAnswer(text), scriptedAnswer(text))
+		router := newTestRouter(database.Pool, realSegmenter(database.Pool, client, nil), llm.ModeMock, nil)
+
+		recorder := postSegment(router, idText(id), "")
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body %s", recorder.Code, recorder.Body.String())
+		}
+		var response segmentResponse
+		decodeStrict(t, recorder, &response)
+		if len(response.UnsupportedCriteria) != 1 || response.UnsupportedCriteria[0] != warning {
+			t.Fatalf("unsupported_criteria = %q, want only the warning", response.UnsupportedCriteria)
+		}
+		row := readCampaignRow(t, database.Pool, id)
+		if row.Status != "audience_ready" || row.Rule == nil || !sameJSON(t, *row.Rule, rule) {
+			t.Fatalf("row = %+v, want audience_ready with the rule", row)
+		}
+		if row.Criteria == nil || !sameJSON(t, *row.Criteria, `["`+warning+`"]`) {
+			t.Fatalf("row criteria = %v, want the stored warning", row.Criteria)
+		}
+	})
+
+	t.Run("a real validation error", func(t *testing.T) {
+		id := insertCampaign(t, database.Pool, sampleBrief)
+		client := mock.Scripted(
+			scriptedAnswer(proposalText(segment.OutcomeRule, rule)),
+			scriptedAnswer(proposalText(segment.OutcomeRule, unknown)),
+		)
+		router := newTestRouter(database.Pool, realSegmenter(database.Pool, client, nil), llm.ModeMock, nil)
+
+		recorder := postSegment(router, idText(id), "")
+		if recorder.Code != http.StatusUnprocessableEntity || !strings.Contains(recorder.Body.String(), segment.CodeUnknownCity) ||
+			strings.Contains(recorder.Body.String(), warning) {
+			t.Fatalf("response = %d %s, want 422 with %s only", recorder.Code, recorder.Body.String(), segment.CodeUnknownCity)
+		}
+		if row := readCampaignRow(t, database.Pool, id); row.Status != "draft" || row.Rule != nil {
+			t.Fatalf("row = %+v, want an unchanged draft", row)
+		}
+	})
+}
+
 func TestSegmentGenerationRegeneratesFromAudienceReady(t *testing.T) {
 	database := seededDatabase(t)
 	id := insertCampaign(t, database.Pool, "Ankara ve İzmir'deki kullanıcılara kampanya gönder.")
