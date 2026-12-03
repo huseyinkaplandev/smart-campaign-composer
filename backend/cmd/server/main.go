@@ -16,7 +16,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"smart-campaign-composer/backend/internal/httpapi"
+	"smart-campaign-composer/backend/internal/llm/mock"
 	"smart-campaign-composer/backend/internal/seed"
+	"smart-campaign-composer/backend/internal/segmentgen"
 	"smart-campaign-composer/backend/internal/store"
 )
 
@@ -92,6 +94,10 @@ func runSeed(ctx context.Context, logger *slog.Logger, databaseURL string) error
 }
 
 func runAPI(ctx context.Context, logger *slog.Logger, databaseURL string) error {
+	config, err := loadLLMConfig(os.Getenv)
+	if err != nil {
+		return err
+	}
 	pool, err := store.Open(ctx, databaseURL)
 	if err != nil {
 		return err
@@ -104,7 +110,7 @@ func runAPI(ctx context.Context, logger *slog.Logger, databaseURL string) error 
 	}
 	server := &http.Server{
 		Addr:              address,
-		Handler:           newAPIHandler(pool, logger),
+		Handler:           newAPIHandler(pool, config, logger),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -129,10 +135,15 @@ func runAPI(ctx context.Context, logger *slog.Logger, databaseURL string) error 
 	return nil
 }
 
-func newAPIHandler(pool *pgxpool.Pool, logger *slog.Logger) http.Handler {
+func newAPIHandler(pool *pgxpool.Pool, config llmConfig, logger *slog.Logger) http.Handler {
+	// loadLLMConfig accepts only mock mode until D3 part 2.
+	generator := segmentgen.New(pool, mock.New(config.MockScenario),
+		segmentgen.Config{Model: config.SegmentModel, MaxTokens: config.MaxTokens}, logger)
 	return httpapi.NewRouter(httpapi.Dependencies{
 		ReadinessChecks: []httpapi.Check{{Name: "db", Run: pool.Ping}},
 		Pool:            pool,
+		Segmenter:       generator,
+		LLMMode:         config.Mode,
 		Logger:          logger,
 	})
 }

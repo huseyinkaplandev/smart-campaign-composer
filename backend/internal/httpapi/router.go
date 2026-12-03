@@ -7,25 +7,35 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"smart-campaign-composer/backend/internal/llm"
 )
 
 // Dependencies are the collaborators the routes need.
 type Dependencies struct {
 	ReadinessChecks []Check
 	Pool            *pgxpool.Pool
-	Logger          *slog.Logger
+	Segmenter       Segmenter
+	// LLMMode decides whether the mock scenario header is read.
+	LLMMode llm.Mode
+	Logger  *slog.Logger
 }
 
-// NewRouter returns the api handler. It panics without a Pool, because the
-// segment routes would otherwise fail only on the first request.
+// NewRouter returns the api handler. It panics without a Pool or a Segmenter,
+// because the segment routes would otherwise fail only on the first request.
 func NewRouter(dependencies Dependencies) http.Handler {
 	if dependencies.Pool == nil {
 		panic("httpapi: Dependencies.Pool is nil")
+	}
+	if dependencies.Segmenter == nil {
+		panic("httpapi: Dependencies.Segmenter is nil")
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealth)
 	mux.Handle("GET /readyz", newReadinessHandler(dependencies.ReadinessChecks, readinessTimeout, dependencies.Logger))
 	mux.Handle("POST /api/segments/count", newSegmentCountHandler(dependencies.Pool, dependencies.Logger))
+	mux.Handle("POST /api/campaigns", newCampaignCreateHandler(dependencies.Pool, dependencies.Logger))
+	mux.Handle("POST /api/campaigns/{id}/segment", newCampaignSegmentHandler(dependencies))
 	return mux
 }
 

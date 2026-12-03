@@ -1,6 +1,10 @@
 package httpapi
 
-import "testing"
+import (
+	"testing"
+
+	"smart-campaign-composer/backend/internal/store/storetest"
+)
 
 func TestNewRouterPanicsWithoutPool(t *testing.T) {
 	defer func() {
@@ -8,5 +12,15 @@ func TestNewRouterPanicsWithoutPool(t *testing.T) {
 			t.Fatal("NewRouter accepted a nil Pool")
 		}
 	}()
-	NewRouter(Dependencies{})
+	NewRouter(Dependencies{Segmenter: &fakeSegmenter{}})
+}
+
+func TestNewRouterPanicsWithoutSegmenter(t *testing.T) {
+	pool := storetest.NewDB(t).Pool
+	defer func() {
+		if recover() == nil {
+			t.Fatal("NewRouter accepted a nil Segmenter")
+		}
+	}()
+	NewRouter(Dependencies{Pool: pool})
 }

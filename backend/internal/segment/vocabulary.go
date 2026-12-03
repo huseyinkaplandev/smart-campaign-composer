@@ -39,8 +39,14 @@ type Limits struct {
 	MaxValueRunes int
 }
 
-// outcomes are the values of the proposal envelope's "outcome" field.
-var outcomes = []string{"rule", "too_vague", "everyone"}
+// Values of the proposal envelope's "outcome" field.
+const (
+	OutcomeRule     = "rule"
+	OutcomeTooVague = "too_vague"
+	OutcomeEveryone = "everyone"
+)
+
+var outcomes = []string{OutcomeRule, OutcomeTooVague, OutcomeEveryone}
 
 // Vocabulary returns the DSL whitelist.
 func Vocabulary() Whitelist {

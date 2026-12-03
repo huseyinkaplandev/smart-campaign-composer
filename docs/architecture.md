@@ -35,6 +35,8 @@ Kararların gerekçesi `DECISIONS.md`'de; bu dosya sistemin nasıl kurulduğunu 
 `id`, `brief`, `status`, `segment_rule` (jsonb), `unsupported_criteria` (jsonb), `matched_count`, `sms_eligible_count`, `email_eligible_count`, `created_at`, `updated_at`, `approved_at`, `cancelled_at`.
 
 - `CHECK (status IN ('draft', 'audience_ready', 'content_ready', 'sending', 'completed', 'cancelled'))`
+- Şu an (`00002_campaigns.sql`, D3 1b) yalnız `draft` ve `audience_ready` izinli; `approved_at` ve `cancelled_at` henüz yok. Sonraki dilimler kendi migration'ı ile genişletir.
+- `CHECK (brief ~ '\S')`: boş brief yazılamaz.
 
 ### `campaign_contents`
 Kampanya başına tek satır: `campaign_id` (PK, FK), `sms_body`, `email_subject`, `email_preheader`, `email_body`, `source` (`llm` | `edited`), `updated_at`.
@@ -70,12 +72,25 @@ draft ──segment ok──▶ audience_ready ──content ok──▶ content
 
 ## Bir brief'in gönderime kadar yolu
 
-1. **Kampanya.** `POST /api/campaigns {brief}` → `draft`.
+1. **Kampanya.** `POST /api/campaigns {brief}` → `draft`. Yanıtlar: 201 `{id, status}`, 400 `invalid_body`, 413 `body_too_large` (gövde 8 KiB üstü), 422 `brief_empty` | `brief_too_long` (2000 rune üstü) | `brief_invalid` (kontrol karakteri), 500 `internal_error`, 504 `timeout`.
 2. **Segment.** `POST /api/campaigns/:id/segment`
    - Claude stream'siz, structured output ile çağrılır.
    - Çıktı parse edilir, DSL doğrulanır (alan/operatör whitelist'i, derinlik limiti, değer aralıkları).
    - Geçersizse hata listesiyle tek bir otomatik repair çağrısı yapılır. `refusal` ve `max_tokens` repair'a girmez, doğrudan raporlanır.
    - Kural parametreli SQL'e derlenir, üç sayı hesaplanır → `audience_ready`.
+   - `draft` ve `audience_ready` durumunda çağrılabilir; `audience_ready`'de yeniden üretir, kural ve sayılar değişir. Hata durumu ve önceki kuralı değiştirmez.
+   - Yanıtlar (hata gövdesi `{error: "<kod>"}` ve varsa ek alanlar):
+     - 200 `{campaign_id, status, rule, unsupported_criteria, matched, sms_eligible, email_eligible}`
+     - 400 `unknown_mock_scenario` (yalnız mock modda)
+     - 404 `campaign_not_found`
+     - 409 `campaign_status_conflict`
+     - 422 `segment_invalid` + `errors: [{path, code, message}]`. `$` ile başlayan yol kuralın içi, `proposal` ile başlayan yol kuralı taşıyan zarftır.
+     - 422 `brief_needs_criteria` + `reason: too_vague|everyone` + `unsupported_criteria`
+     - 502 `llm_refusal` | `llm_max_tokens` | `llm_unavailable`
+     - 504 `timeout`
+     - 500 `internal_error`
+   - Handler süresi 60 saniye. `LLM_MODE=mock` iken `X-LLM-Mock-Scenario` header'ı o isteğin mock senaryosunu seçer; claude modda header okunmaz.
+   - D3 1b'de repair yok; tek çağrı yapılır (repair Parça 2'de).
    - Sayım tek başına da çağrılabilir (D2): `POST /api/segments/count`, gövde kural JSON'u. Yanıtlar: 200 `{matched, sms_eligible, email_eligible}`, 422 `{errors: [{path, code, message}]}`, 413 (gövde 16 KiB üstü), 504 (statement timeout ya da istek iptali), 500 (diğer DB hataları, detay yalnız log'da).
 3. **İçerik.** `POST /api/campaigns/:id/content` (`text/event-stream` yanıt; istemci `fetch` + `ReadableStream` ile okur)
    - Backend Claude stream'ini streaming JSON decoder'dan geçirir ve alan bazlı event'ler yollar: `delta {field, text}`, sonunda `result {content, errors}` ya da `error`.

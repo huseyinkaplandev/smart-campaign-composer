@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -31,7 +32,7 @@ func TestSegmentCountReturnsThreeNumbers(t *testing.T) {
 	if _, err := seed.Run(context.Background(), database.Pool, time.Now()); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	router := NewRouter(Dependencies{Pool: database.Pool})
+	router := NewRouter(Dependencies{Pool: database.Pool, Segmenter: &fakeSegmenter{}})
 
 	recorder := postRule(router, sampleBriefRule)
 	if recorder.Code != http.StatusOK {
@@ -49,7 +50,7 @@ func TestSegmentCountReturnsThreeNumbers(t *testing.T) {
 }
 
 func TestSegmentCountRejectsInvalidRules(t *testing.T) {
-	router := NewRouter(Dependencies{Pool: storetest.NewDB(t).Pool})
+	router := NewRouter(Dependencies{Pool: storetest.NewDB(t).Pool, Segmenter: &fakeSegmenter{}})
 
 	tests := []struct {
 		name       string
@@ -97,7 +98,7 @@ func TestSegmentCountRejectsInvalidRules(t *testing.T) {
 }
 
 func TestSegmentCountOnlyAcceptsPost(t *testing.T) {
-	router := NewRouter(Dependencies{Pool: storetest.NewDB(t).Pool})
+	router := NewRouter(Dependencies{Pool: storetest.NewDB(t).Pool, Segmenter: &fakeSegmenter{}})
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/segments/count", nil))
 	if recorder.Code != http.StatusMethodNotAllowed {
@@ -106,7 +107,7 @@ func TestSegmentCountOnlyAcceptsPost(t *testing.T) {
 }
 
 func TestSegmentCountTimeoutReturns504(t *testing.T) {
-	router := NewRouter(Dependencies{Pool: storetest.NewDB(t).Pool})
+	router := NewRouter(Dependencies{Pool: storetest.NewDB(t).Pool, Segmenter: &fakeSegmenter{}})
 
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -159,7 +160,7 @@ func postRule(handler http.Handler, body string) *httptest.ResponseRecorder {
 
 func decodeStrict(t *testing.T, recorder *httptest.ResponseRecorder, target any) {
 	t.Helper()
-	decoder := json.NewDecoder(recorder.Body)
+	decoder := json.NewDecoder(bytes.NewReader(recorder.Body.Bytes()))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		t.Fatalf("decode body: %v", err)

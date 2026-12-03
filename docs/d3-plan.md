@@ -183,7 +183,9 @@ Reviewer sonrası eklenen testler mevcut koda karşı ilk denemede yeşildi; her
 
 ---
 
-## Parça 1b: llm, mock, üretim, migration, HTTP
+## Parça 1b: llm, mock, üretim, migration, HTTP — bitti (2026-12-03)
+
+Base: 6569e2c3377641ed017c595df7e6cfe903c35486
 
 ### 1.3 `internal/llm` interface ve mock
 
@@ -324,6 +326,44 @@ Prompt kuralları:
 3. `make up` ile mock modda: create → segment → 200 ve üç sayı. Header ile `malformed` → 422.
 4. Reviewer yalnız 1b diff'i ile (taban: 1a commit'i), bulgular kullanıcıya, kabul edilenler düzeltilir.
 5. Tek commit.
+
+### 1b mutasyon denemeleri
+
+Koda karşı ilk denemede yeşil olan testler ve kritik kurallar için kod bilerek bozuldu, test kırmızı oldu, kod geri alındı:
+
+- `00002_campaigns.sql` status CHECK'i her değeri kabul etti → `TestSchemaRejectsStatusesOutsideDraftAndAudienceReady`.
+- `/api/campaigns` ve `/api/campaigns/{id}/segment` her method'u kabul etti (iki ayrı deneme) → `TestCampaignRoutesOnlyAcceptPost`.
+- `CanGenerateSegment` default'u `true` → `TestCanGenerateSegmentAllowsOnlyDraftAndAudienceReady`.
+- Brief'te ve kriterde U+FFFD kontrolü silindi (iki ayrı deneme) → `TestCreateCampaignRejectsBadBriefs`, `TestGenerateRejectsBrokenEnvelopes`.
+- `keyPath` anahtarı kısaltmadı → `TestGenerateShortensAndQuotesAnUnusualUnknownKey`. Anahtar tırnaklanmadığında test ilk denemede yeşil kaldı; test sıkılaştırıldı, aynı mutasyon artık kırmızı.
+- `SaveSegment` veriyi transaction dışında, kilitsiz yazdı → `TestSaveSegmentKeepsNothingWhenTheWriteFailsInTheMiddle`. Kilit dururken transaction dışı yazma kendi kendini kilitler ve test timeout ile düşer.
+- `SaveSegment` ikinci `Parse` kontrolünü atladı → `TestSaveSegmentRejectsRulesThatParseRejectsAndChangesNothing`.
+- `Transition` `from` koşulunu yok saydı → `TestTransitionMovesTheCampaignOnlyFromTheExpectedStatus`.
+- Şehir kontrolü atlandı → `TestSecurityGateObeyedInjectionsAreRejected`, `TestGenerateReportsUnknownCities`.
+- `refusal` stop reason'ı yok sayıldı → `TestGenerateChecksStopReasonBeforeText`.
+- Claude modda senaryo header'ı okundu → `TestSecurityGateClaudeModeIgnoresTheMockScenarioHeader`.
+- İstemci hatasının metni hataya eklendi → `TestGenerateWrapsOtherClientErrorsWithoutTheirText`.
+- Log satırında kod yerine hata cümlesi, fazladan alan, hep INFO, farklı timeout kodu (dört ayrı deneme, kopyada) → `TestGenerateLogsOnlyCodes`.
+- Kriterde kontrol karakteri kontrolü silindi → `TestGenerateRejectsFormatAndLineBreakCharactersInCriteria` (U+0085), `TestGenerateRejectsBrokenEnvelopes`.
+
+### 1b reviewer notları (düzeltilmedi, minor)
+
+Reviewer bir kez koştu: 0 blocker, 1 major. Major (kriterlerde görünmez Cf karakterleri kabul ediliyordu) düzeltildi. Açık minor'lar:
+
+- `httpapi/campaigns.go` `briefProblem` Cf karakterlerini (zero-width, tag) geçirir; yalnız U+200B'den oluşan brief `brief_empty` almaz. `brief_invalid` ve 2000 rune sınırının `DECISIONS.md` kaydı yok.
+- `segmentgen.go` `errorCodes` default dalı `context.Canceled`'ı da `timeout` diye loglar; sonradan eklenen hata tipi de sessizce `timeout` olur. Canceled için test yok.
+- `transition_test.go:97` ve `campaign_test.go:299` yalnız `updated_at`'in geri gitmediğine bakar; `updated_at = now()` silinse yeşil kalır.
+- Tüm system prompt'ta rıza alanı adı olmadığını kontrol eden test (`TestGenerateBuildsSystemAndUserMessages`) security gate değil; `ask` kuralı ve gate sayısı onu korumaz.
+- `envelope.go` bilinmeyen ya da tekrar eden anahtar hatalarının sayısı sınırsız; `max_tokens` kadar anahtar 422 gövdesini ve Parça 2'de repair prompt'unu şişirir. Sınır Parça 2'den önce kararlaştırılır.
+
+### Parça 2 için notlar (1b'den)
+
+- Repair `segmentgen.Generate` içinde, `evaluate` `*ErrInvalid` döndüğü yere eklenir; `logAttempt`'teki `attempt` değeri 1 sabittir, denemeye göre verilmeli.
+- `newAPIHandler` yalnız mock client kurar; `LLM_MODE=claude` şu an `loadLLMConfig`'te başlangıç hatasıdır.
+- `clientError` bilinen hata türünü korur, metni düşürür; adaptör yalnız `llm.ErrTimeout` ve `llm.ErrUnavailable` sarar.
+- `docker-compose.yml`'da `ANTHROPIC_API_KEY` api'ye hâlâ verilmiyor; Parça 2'de yalnız api'ye eklenir.
+- Brief model'e olduğu gibi gider, sahte `</brief>` kaçırılmaz; yaptırım validator'dadır.
+- Brief düzenleme ve kampanya okuma (GET) endpoint'i yok; düzeltilen brief yeni kampanya demektir.
 
 ---
 

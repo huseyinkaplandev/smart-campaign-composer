@@ -1,0 +1,152 @@
+// Package mock implements llm.Client without any network call.
+package mock
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"sync"
+
+	"smart-campaign-composer/backend/internal/llm"
+)
+
+// Scenario names one canned model behavior.
+type Scenario string
+
+const (
+	ScenarioValid         Scenario = "valid"
+	ScenarioMalformed     Scenario = "malformed"
+	ScenarioUnknownField  Scenario = "unknown_field"
+	ScenarioUnknownCity   Scenario = "unknown_city"
+	ScenarioLimitOverflow Scenario = "limit_overflow"
+	ScenarioRefusal       Scenario = "refusal"
+	ScenarioMaxTokens     Scenario = "max_tokens"
+	ScenarioTooVague      Scenario = "too_vague"
+)
+
+const (
+	sampleRule = `{"all":[{"attribute":"city","op":"eq","value":"İstanbul"},` +
+		`{"event":"add_to_cart","op":"occurred_without_later","later_event":"purchase","within_days":30}]}`
+
+	unknownFieldRule  = `{"all":[{"attribute":"loyalty_tier","op":"eq","value":"gold"}]}`
+	unknownCityRule   = `{"all":[{"attribute":"city","op":"eq","value":"Atlantis"}]}`
+	limitOverflowRule = `{"all":[{"event":"purchase","op":"occurred","within_days":3650}]}`
+)
+
+var responses = map[Scenario]llm.Response{
+	ScenarioValid:         {Text: ruleProposal(sampleRule), StopReason: llm.StopEndTurn},
+	ScenarioMalformed:     {Text: `{"outcome":"rule","rule":{"all":[`, StopReason: llm.StopEndTurn},
+	ScenarioUnknownField:  {Text: ruleProposal(unknownFieldRule), StopReason: llm.StopEndTurn},
+	ScenarioUnknownCity:   {Text: ruleProposal(unknownCityRule), StopReason: llm.StopEndTurn},
+	ScenarioLimitOverflow: {Text: ruleProposal(limitOverflowRule), StopReason: llm.StopEndTurn},
+	ScenarioRefusal:       {StopReason: llm.StopRefusal},
+	ScenarioMaxTokens:     {Text: `{"outcome":"rule","rule":{"all":[`, StopReason: llm.StopMaxTokens},
+	ScenarioTooVague: {
+		Text:       `{"outcome":"too_vague","rule":null,"unsupported_criteria":["sadık müşteriler"]}`,
+		StopReason: llm.StopEndTurn,
+	},
+}
+
+func ruleProposal(rule string) string {
+	return `{"outcome":"rule","rule":` + rule + `,"unsupported_criteria":[]}`
+}
+
+type scenarioKey struct{}
+
+// ErrUnknownScenario means the name is not one of the scenarios.
+var ErrUnknownScenario = errors.New("mock: unknown scenario")
+
+// ParseScenario returns the scenario with the given name. An empty name is
+// unknown.
+func ParseScenario(name string) (Scenario, error) {
+	scenario := Scenario(name)
+	if _, known := responses[scenario]; !known {
+		return "", ErrUnknownScenario
+	}
+	return scenario, nil
+}
+
+// WithScenario overrides the client's default scenario for one request.
+func WithScenario(ctx context.Context, scenario Scenario) context.Context {
+	return context.WithValue(ctx, scenarioKey{}, scenario)
+}
+
+// ScenarioFromContext returns the override set by WithScenario.
+func ScenarioFromContext(ctx context.Context) (Scenario, bool) {
+	scenario, ok := ctx.Value(scenarioKey{}).(Scenario)
+	return scenario, ok
+}
+
+// Client plays one scenario per call.
+type Client struct {
+	scenario Scenario
+}
+
+// New returns a client that plays scenario unless the context overrides it.
+func New(scenario Scenario) *Client {
+	return &Client{scenario: scenario}
+}
+
+// Complete implements llm.Client.
+func (c *Client) Complete(ctx context.Context, request llm.Request) (llm.Response, error) {
+	if err := ctx.Err(); err != nil {
+		return llm.Response{}, err
+	}
+	scenario := c.scenario
+	if override, ok := ScenarioFromContext(ctx); ok {
+		scenario = override
+	}
+	response, known := responses[scenario]
+	if !known {
+		return llm.Response{}, ErrUnknownScenario
+	}
+	response.Model = request.Model
+	return response, nil
+}
+
+// ScriptedResponse is one scripted answer: Err is returned when it is not nil.
+type ScriptedResponse struct {
+	Response llm.Response
+	Err      error
+}
+
+// ScriptedClient plays its responses in order and records every request.
+type ScriptedClient struct {
+	mutex     sync.Mutex
+	responses []ScriptedResponse
+	requests  []llm.Request
+	contexts  []context.Context
+}
+
+// Scripted returns a client that answers with responses in order and fails
+// when they run out.
+func Scripted(responses ...ScriptedResponse) *ScriptedClient {
+	return &ScriptedClient{responses: responses}
+}
+
+// Complete implements llm.Client.
+func (c *ScriptedClient) Complete(ctx context.Context, request llm.Request) (llm.Response, error) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	call := len(c.requests)
+	c.requests = append(c.requests, request)
+	c.contexts = append(c.contexts, ctx)
+	if call >= len(c.responses) {
+		return llm.Response{}, errors.New("mock: no scripted response left")
+	}
+	return c.responses[call].Response, c.responses[call].Err
+}
+
+// Requests returns a copy of the requests received so far.
+func (c *ScriptedClient) Requests() []llm.Request {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	return slices.Clone(c.requests)
+}
+
+// Contexts returns the contexts of the requests received so far.
+func (c *ScriptedClient) Contexts() []context.Context {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	return slices.Clone(c.contexts)
+}

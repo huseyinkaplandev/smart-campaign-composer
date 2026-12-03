@@ -39,7 +39,10 @@ services:
       target: runtime
     image: smart-campaign-composer/server
     command: ["api"]
-    environment: *backend-env
+    environment:
+      <<: *backend-env
+      LLM_MODE: ${LLM_MODE:-mock}
+      LLM_MOCK_SCENARIO: ${LLM_MOCK_SCENARIO:-valid}
     ports:
       - "${API_PORT:-8080}:8080"
     depends_on:
